@@ -202,22 +202,32 @@
     .subtle-note { margin-top:20px; color:var(--muted); font:10px var(--mono); letter-spacing:.05em; }
 
     /* FILTERS */
-    .filter-panel { padding: 24px; border: 1px solid var(--line); background: linear-gradient(150deg, #39261D, #2B1C16); margin-bottom: 26px; }
-    .filter-top { display: grid; grid-template-columns: minmax(0,1fr) 160px; gap:15px; align-items:end; }
-    .field { display:flex; flex-direction:column; gap:8px; min-width:0; }
-    .field label { color: var(--text-dim); font: 10px var(--mono); text-transform:uppercase; letter-spacing:.12em; }
+    /* V19: one search row, with the remaining controls in a disclosure. */
+    .filter-panel { padding:16px; border:1px solid var(--line); background:linear-gradient(150deg,#39261D,#2B1C16); margin-bottom:18px; }
+    .filter-top { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:9px; align-items:center; }
+    .field { display:flex; flex-direction:column; gap:6px; min-width:0; }
+    .field label { color:var(--text-dim); font:11px/1.3 var(--mono); letter-spacing:.04em; }
     .field-control { position:relative; display:flex; align-items:center; }
-    .field-control > .icon { position:absolute; left:13px; color:var(--amber-dark); pointer-events:none; }
-    .input, .select { width:100%; min-width:0; height:43px; padding:10px 13px; border:1px solid var(--line); border-radius:2px; color:var(--text); background:#241611; outline:0; font-size:13px; transition:border-color .2s; }
-    .input::placeholder { color:#A78D74; }
+    .field-control > .icon { position:absolute; left:12px; color:var(--amber); pointer-events:none; }
+    .input, .select { width:100%; min-width:0; height:44px; padding:10px 12px; border:1px solid var(--line); border-radius:3px; color:var(--text); background:#241611; outline:0; font-size:14px; transition:border-color .2s; }
+    .input::placeholder { color:#B69D84; }
     .input:focus, .select:focus { border-color:var(--amber); }
-    .search-input { padding-left:42px; }
-    .select { appearance:none; padding-right:30px; cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23C49A59' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; }
+    .search-input { padding-left:36px; }
+    .select { appearance:none; padding-right:29px; cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23C49A59' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 11px center; }
     .select option { background:#34231C; color:var(--text); }
-    .filter-grid { display:grid; grid-template-columns: 1.16fr 1.4fr .85fr .85fr .9fr; gap:13px; margin-top:17px; }
-    .filter-bottom { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:16px; padding-top:16px; border-top:1px solid var(--line-soft); }
-    .filter-check { color:var(--text-dim); font:12px var(--mono); display:flex; align-items:center; gap:9px; cursor:pointer; }
-    .filter-check input { accent-color:var(--amber); width:14px; height:14px; }
+    .filter-toggle { display:inline-flex; min-height:44px; align-items:center; justify-content:center; gap:6px; padding:8px 11px; border:1px solid var(--line); border-radius:3px; background:var(--panel-hi); color:var(--text); font-size:13px; font-weight:700; white-space:nowrap; }
+    .filter-toggle:hover,.filter-toggle[aria-expanded="true"] { border-color:var(--amber); color:var(--amber); }
+    .filter-chevron { width:14px; height:14px; color:var(--amber); }
+    .filter-toggle[aria-expanded="true"] .filter-chevron { transform:rotate(180deg); }
+    .filter-summary { margin:9px 0 0; color:var(--text-dim); font:11px/1.45 var(--mono); overflow-wrap:anywhere; }
+    .filter-options { margin-top:14px; padding-top:14px; border-top:1px solid var(--line-soft); }
+    .filter-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+    .filter-check { min-height:44px; margin-top:8px; color:var(--text-dim); font:13px/1.4 var(--sans); display:flex; align-items:center; gap:10px; cursor:pointer; }
+    .filter-check input { flex:none; margin:0; accent-color:var(--amber); width:19px; height:19px; }
+    .filter-bottom { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:4px; padding-top:10px; border-top:1px solid var(--line-soft); }
+    .filter-bottom .ghost-button { min-height:44px; text-transform:none; font-size:12px; letter-spacing:0; text-align:left; }
+    .filter-done { min-height:44px; min-width:82px; padding:8px 16px; background:var(--amber); border:1px solid var(--amber); border-radius:3px; color:var(--bg); font-size:13px; font-weight:700; }
+    .filter-done:hover { background:#E0B778; }
     .ghost-button { border:0; padding:5px 0; background:transparent; color:var(--amber); text-transform:uppercase; font: 11px var(--mono); letter-spacing:.07em; text-decoration: underline; text-decoration-color:rgba(196,154,89,.45); text-underline-offset:4px; }
     .ghost-button:hover { color:#E5BE7E; }
     .result-status { display:flex; align-items:center; justify-content:space-between; gap:15px; margin:0 0 16px; color:var(--muted); font:11px var(--mono); letter-spacing:.04em; }
@@ -321,20 +331,11 @@
     .toast.is-error { border-color:var(--red); }
     .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 
-    @media (max-width: 1050px) {
-      .filter-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
-      .filter-grid .field:nth-child(2) { grid-column: span 2; }
-    }
     @media (max-width: 730px) {
       .shell { width:calc(100% - 34px); }
       .section { padding-top:25px; }
       .section-title { font-size:27px; }
       .station-grid { grid-template-columns:1fr; }
-      .filter-panel { padding:17px; }
-      .filter-top { grid-template-columns:1fr; }
-      .filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-      .filter-grid .field:nth-child(2) { grid-column: auto; }
-      .filter-grid .field:nth-child(5) { grid-column:span 2; }
       .player-inner { width:calc(100% - 30px); min-height:99px; gap:10px; }
       .player .art { width:48px; height:48px; }
       .player .art::before,.player .art::after { display:none; }
@@ -350,8 +351,6 @@
     }
     @media (max-width:420px) {
       .section-caption { display:none; }
-      .filter-grid { grid-template-columns:1fr 1fr; gap:10px; }
-      .filter-grid .field:nth-child(1),.filter-grid .field:nth-child(2) { grid-column:span 2; }
       .station-card { padding:14px; }
       .art { width:62px; height:62px; }
       .card-top { gap:11px; }
@@ -430,6 +429,16 @@
       background:linear-gradient(180deg,#e7cf98 0%,#c89b58 52%,#855b2b 100%);
       opacity:.88; box-shadow:inset 0 1px 0 rgba(255,241,196,.28), 0 0 1px rgba(200,155,88,.24);
     }
+    /* V20: identical frequency levels, three geometries. In the third
+       mode the two half-bars grow from opposite outer edges inward. */
+    .spectrum-level-mirror { display:none; }
+    .spectrum[data-mode="inside-out"] .spectrum-level { transform-origin:center center; }
+    .spectrum[data-mode="outside-in"] .spectrum-level:not(.spectrum-level-mirror) {
+      right:50%; transform-origin:left center; border-radius:999px 0 0 999px;
+    }
+    .spectrum[data-mode="outside-in"] .spectrum-level-mirror {
+      display:block; left:50%; transform-origin:right center; border-radius:0 999px 999px 0;
+    }
     .spectrum.is-active .spectrum-track::before {
       background:linear-gradient(180deg,rgba(48,37,25,.9),rgba(88,67,42,.7) 48%,rgba(31,25,18,.94));
       box-shadow:inset 0 1px 0 rgba(247,223,173,.18), inset 0 -1px 1px rgba(0,0,0,.5);
@@ -437,14 +446,94 @@
     .spectrum.is-active .spectrum-level {
       opacity:.94; box-shadow:inset 0 1px 0 rgba(255,244,205,.34), 0 0 2px rgba(204,161,97,.22);
     }
-    .spectrum-caption {
-      margin:2px auto 0; text-align:center; color:var(--text-dim);
-      font:clamp(10px,1.4vw,12px)/1.4 var(--mono);
-    }
     /* Keep the minimum-height preset buttons below all three meters, rather
        than letting the bottom-anchored strip grow upwards over them on phones. */
     .preset-strip { top:78.4%; bottom:auto; }
     @media (max-width:420px) {
       .spectrum-track { left:max(31.6%,calc(24.65% + 24px)); right:max(31.7%,calc(24.35% + 24px)); width:auto; }
     }
+    /* V17: the transparent button stays available even when the EQ is off.
+       Keep its hit area inside the scale, away from the rotary controls and keys. */
+    .spectrum-toggle {
+      position:absolute; z-index:1; left:31.6%; right:31.7%; top:61.5%; bottom:22.3%;
+      padding:0; border:0; border-radius:3px; background:transparent; color:inherit;
+      cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+    }
+    .spectrum-toggle:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
+    @media (max-width:420px) {
+      .spectrum-toggle { left:max(31.6%,calc(24.65% + 24px)); right:max(31.7%,calc(24.35% + 24px)); }
+    }
     /* Reduced motion leaves the tracks visible; JS disables the live update. */
+
+
+    /* V18: matte Bakelite keys with engraved, high-contrast short labels. */
+    .preset-strip {
+      gap:2px; padding:2px 2px 4px; border-radius:3px;
+      border:1px solid #6f5036;
+      background:linear-gradient(180deg,#271b13,#3b291d 85%,#503720);
+      box-shadow:inset 0 2px 3px #1b120d,inset 0 -1px 0 #876444,0 1px 1px #20150e;
+    }
+    .preset-button {
+      position:relative; overflow:hidden; container-type:inline-size;
+      display:flex; flex-direction:column; justify-content:center; align-items:center;
+      padding:2px 2px 6px; border-radius:2px; border:1px solid #5b3c27;
+      color:#352317;
+      background:linear-gradient(180deg,#d0aa82 0%,#bd946a 68%,#986e49 73%,#795337 100%);
+      box-shadow:inset 0 1px 0 #e7c39b,inset 1px 0 1px #c59c73,inset -1px 0 1px #976b48,inset 0 -2px 1px #67452d,0 2px 2px #1f150e;
+      text-shadow:0 1px 0 #f0cda07a;
+    }
+    .preset-button .preset-label {
+      display:block; min-width:0; max-width:100%; overflow-wrap:anywhere; text-wrap:balance;
+      font:800 clamp(7px,1.3vw,13px)/1.02 var(--sans);
+      font-size:clamp(6.5px,19cqi,13px); letter-spacing:-.02em;
+      text-align:center; text-transform:uppercase;
+    }
+    .preset-button.long-label .preset-label { font-size:clamp(6px,15cqi,12px); }
+    .preset-button::after {
+      content:''; position:absolute; bottom:3px; left:37%; width:26%; height:2px;
+      background:#e2c47a; border-radius:1px; opacity:0;
+    }
+    .preset-button:hover { background:linear-gradient(180deg,#d8b18a,#c69c73 68%,#a27752 73%,#80583a); }
+    .preset-button[aria-pressed="true"], .preset-button:active {
+      background:linear-gradient(180deg,#775338,#95704d 80%,#765033);
+      color:#fff0d0; text-shadow:0 1px #3e291a;
+      box-shadow:inset 0 2px 4px #392619,inset 0 -1px 1px #b48a63;
+    }
+    .preset-button[aria-pressed="true"]::after { opacity:1; }
+    .preset-label-edit {
+      display:inline-flex; align-items:center; max-width:100%; min-height:24px; margin-top:5px;
+      padding:2px 6px; border:1px solid var(--line); border-radius:2px;
+      background:transparent; color:var(--amber); font:700 10px/1.3 var(--mono);
+      letter-spacing:.03em; overflow-wrap:anywhere;
+    }
+    .preset-label-edit:hover,.preset-label-edit:focus-visible { border-color:var(--amber); }
+    .preset-label-input { width:100%; min-height:42px; padding:8px 10px; text-transform:uppercase; font-weight:700; letter-spacing:.08em; }
+    .label-help { font-size:11px; color:var(--muted); }
+    .label-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
+    .result-status { flex-wrap:wrap; gap:7px 12px; }
+    .refresh-discovery { font-size:10px; white-space:nowrap; }
+    /* The complete radio, not just its image, grows with its overlays. The
+       inner brass frame spans ~85% of the photograph; 118% crops the wood. */
+    @media (max-width:600px) and (orientation:portrait) {
+      .hero { width:calc(100% + 34px); margin-inline:-17px; overflow:hidden; }
+      .hero-radio { width:118%; flex:0 0 118%; max-width:none; }
+      .preset-button { padding:1px 1px 5px; }
+    }
+
+    @media (max-width:730px) {
+      .filter-panel { padding:12px; margin-bottom:14px; }
+      .filter-top { gap:8px; }
+      .filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 10px; }
+      .filter-grid .field:nth-child(-n+2) { grid-column:1 / -1; }
+      .filter-panel .input,.filter-panel .select { font-size:16px; min-height:46px; }
+      .filter-toggle { min-height:46px; }
+      .filter-summary { font-size:12px; }
+    }
+    @media (max-width:360px) {
+      .filter-panel { padding:10px; }
+      .filter-toggle { padding-inline:9px; gap:5px; }
+      .filter-toggle > .icon-sm { display:none; }
+      .filter-panel .search-input { padding-left:32px; }
+      .filter-panel .field-control > .icon { left:10px; }
+      .filter-grid .field:nth-child(n+3) { grid-column:1 / -1; }
+    }

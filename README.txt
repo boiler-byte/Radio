@@ -334,3 +334,63 @@ V15 VERTIKALER LAUTSTAERKEREGLER
   simulierte Maus-/Touch-/Stiftgesten, Grenzen, Abbruch, Tastatur,
   Mausrad, Regler-Synchronisierung, Speicherung und Regressionstests
   fuer Menue, Favoriten, Wiedergabe und HLS. Kein Browser-Livetest.
+
+V16 ENTDECKEN-CACHE, RADIO-ZOOM UND SENDERLOGOS
+- IndexedDB-Version 2: neuer Store discoveryCache, Favoriten unveraendert.
+- Standardfilter Deutschland/Mecklenburg-Vorpommern, Beliebtheit, sonst keine Filter: 24 Stunden Cache inklusive geladener Seiten und Offset.
+- Nach Ablauf erfolgt ein Neuabruf; bei Offline/Fehler bleibt der letzte Stand verfuegbar. Aktualisieren umgeht den frischen Cache. Andere Filter werden weiterhin live gesucht.
+- Vollstaendige Laenderliste erst bei Nutzung der Laenderauswahl.
+- Smartphone-Hochkant bis 600 CSS-Pixel: Radio mit allen Overlays auf 118 Prozent, Holzraender abgeschnitten.
+- Originale Senderlogos bevorzugt; wenn abrufbar, als komprimierte Bild-Blobs in IndexedDB. Bei CORS-Sperre bleibt die URL erhalten, offline lokales Ersatzbild/Initialen. Bestehende Favoriten werden vorsichtig nachmigriert.
+- Sendertasten zeigen Logos bzw. Initialen; Bedienung, Reihenfolge und fuenf Tasten unveraendert.
+- App-Shell Cache v16. Live-Streams werden nicht gecacht.
+
+V17 EQ-ANZEIGE ALS TOGGLER
+- Klick oder Tipp auf die drei Frequenzbalken blendet EQ und Statuszeile aus; ein weiterer Tipp auf denselben Bereich blendet sie wieder ein. Die originalen fotografierten Skalenlinien bleiben sichtbar.
+- EQ-Sichtbarkeit wird in den vorhandenen lokalen Einstellungen gespeichert (standardmaessig eingeschaltet).
+- Im ausgeblendeten Zustand werden die Frequenz-Abtastung und die Animation pausiert. Der bestehende Audiopfad bleibt verbunden, damit die Wiedergabe ohne Unterbrechung weiterlaeuft.
+- Transparente native Schaltflaeche, auch per Tastatur bedienbar; Drehregler, Magic Eye und Sendertasten bleiben unveraendert.
+- App-Shell Cache v17, IndexedDB-Version weiterhin 2.
+
+
+V18 BAKELIT-SENDERTASTEN
+- Fuenf mechanische Sendertasten mit matten Oberflaechen, gravierten Kurzlabels
+  und gelbem Lichtstrich an der aktiven Taste; Senderlogos bleiben in Karten
+  und Player erhalten.
+- Automatische Kurzlabels (max. 8 Zeichen). Ueber das Label mit Stift in
+  einer Favoritenkarte individuell aenderbar, in IndexedDB als shortLabel
+  gespeichert. Leer lassen bzw. Automatisch setzt den Vorschlag wieder ein.
+  Vorhandene Favoriten erhalten ohne DB-Migration sofort ein Standardlabel.
+- Markantes, lokal synthetisiertes 95-ms-Schaltgeraeusch bei jeder Betaetigung
+  der Sendertasten (kein Netzwerkabruf; Audiofreigabe des Browsers erforderlich).
+- App-Shell Cache v18. Datenbankversion bleibt 2; Favoriten, Logos, Cache,
+  Reihenfolge und Einstellungen werden nicht geloescht.
+
+
+V19 KOMPAKTE ENTDECKEN-FILTER
+- EQ-Statuszeile vollstaendig aus HTML, CSS und JavaScript entfernt; EQ-Toggle
+  und Frequenzanalyse bleiben erhalten.
+- Entdecken zeigt Suchfeld, Filter-Schaltflaeche und aktuelle Region mit Anzahl
+  weiterer Filter. Alle bisherigen Filter in einem standardmaessig geschlossenen
+  Bereich; grosse Touch-Ziele, native Auswahlfelder, 16px Eingabeschrift mobil.
+- Filter wirken weiterhin sofort (Textsuche mit kurzer Verzoegerung). Fertig
+  klappt nur das Menue zu; Filter zuruecksetzen stellt die MV-Vorgaben wieder her.
+- Standard-Cache, Aktualisieren, Favoriten und Audiopfad unveraendert. App-Shell
+  Cache v19, Datenbankversion weiterhin 2.
+
+
+V20 EQ-ANZEIGE MIT VIER MODI
+- Klick auf die Frequenzskala wechselt: links nach rechts, innen nach aussen,
+  aussen nach innen, aus, dann wieder links nach rechts. Die drei Frequenzwerte
+  bleiben gleich; nur die Geometrie der Pegelanzeige wechselt.
+- Modus wird lokal gespeichert. Alte Einstellung EQ aus bleibt beim Upgrade
+  erhalten; EQ an entspricht dem ersten Modus. Aus stoppt die Messanimation,
+  aber nicht die Wiedergabe. Die originalen Skalenlinien bleiben sichtbar.
+- App-Shell Cache v20; IndexedDB-Version weiterhin 2.
+
+
+V21 EQ-STANDARD INNEN NACH AUSSEN
+- Ohne gespeicherten Modus startet die EQ-Anzeige in Modus 2.
+- Gespeicherte Modi und eine alte EQ-aus-Einstellung bleiben erhalten.
+- Reihenfolge, Audioanalyse und Wiedergabe bleiben unveraendert.
+- App-Shell Cache v21; IndexedDB-Version weiterhin 2.

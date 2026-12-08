@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <meta name="description" content="Radio. Mehr nicht. Retro-Webradio mit Radio Browser, lokalen Favoriten und Live-Player.">
   <title>Radio — Mehr nicht.</title>
-  <link rel="stylesheet" href="./style.css?v=15">
+  <link rel="stylesheet" href="./style.css?v=21">
 </head>
 <body>
   <div class="shell">
@@ -22,11 +22,12 @@
         <div class="hero-radio">
         <img class="hero-image" src="./radio.webp" alt="Historisches Radiola-Radio mit zwei Drehreglern" width="1409" height="889">
 
-        <div id="spectrum" class="spectrum" data-state="idle" aria-hidden="true">
-          <span class="spectrum-track spectrum-low"><span id="spectrum-low" class="spectrum-level"></span></span>
-          <span class="spectrum-track spectrum-mid"><span id="spectrum-mid" class="spectrum-level"></span></span>
-          <span class="spectrum-track spectrum-high"><span id="spectrum-high" class="spectrum-level"></span></span>
+        <div id="spectrum" class="spectrum" data-mode="inside-out" data-state="idle" aria-hidden="true">
+          <span class="spectrum-track spectrum-low"><span id="spectrum-low" class="spectrum-level"></span><span id="spectrum-low-mirror" class="spectrum-level spectrum-level-mirror"></span></span>
+          <span class="spectrum-track spectrum-mid"><span id="spectrum-mid" class="spectrum-level"></span><span id="spectrum-mid-mirror" class="spectrum-level spectrum-level-mirror"></span></span>
+          <span class="spectrum-track spectrum-high"><span id="spectrum-high" class="spectrum-level"></span><span id="spectrum-high-mirror" class="spectrum-level spectrum-level-mirror"></span></span>
         </div>
+        <button id="spectrum-toggle" class="spectrum-toggle" type="button" aria-label="EQ-Anzeige: innen nach außen. Nächster Modus: außen nach innen." aria-controls="spectrum" title="EQ: innen nach außen → außen nach innen"></button>
         <div class="magic-eye"><span id="magic-eye-light" class="magic-eye-light" aria-hidden="true"></span><button id="magic-eye" class="magic-eye-toggle" type="button" aria-label="Wiedergabe starten" title="Magic Eye: Wiedergabe starten" disabled></button></div>
 
         <button class="api-status" id="api-status" type="button" data-status="idle" aria-haspopup="dialog" aria-controls="radio-info" title="App-Informationen öffnen">
@@ -50,7 +51,6 @@
         <div class="preset-strip" id="favorite-presets" role="group" aria-label="Favoriten-Sendertasten"></div>
         </div>
       </section>
-      <p class="spectrum-caption" id="spectrum-status" role="status" aria-live="polite">Bass · Mitten · Höhen — Bereit</p>
 
       <section id="panel-favorites" class="section" aria-labelledby="favorites-title">
         <div class="section-head"><h2 class="section-title" id="favorites-title">Deine Favoriten</h2></div>
@@ -69,26 +69,42 @@
         <div class="section-head"><h2 class="section-title" id="discover-title">Sender entdecken</h2></div>
         <form id="search-form" class="filter-panel" autocomplete="off">
           <div class="filter-top">
-            <div class="field"><label for="search-name">Sendersuche</label><div class="field-control"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="7.6"/><path d="m16.4 16.4 5 5"/></svg><input id="search-name" class="input search-input" type="search" maxlength="120" placeholder="Name eines Senders ..."></div></div>
-            <div class="field"><label for="sort">Sortieren nach</label><select class="select" id="sort"><option value="clickcount">Beliebtheit</option><option value="clicktrend">Im Trend</option><option value="votes">Bewertungen</option><option value="name">Name A–Z</option><option value="random">Zufällig</option></select></div>
+            <div class="field"><label class="sr-only" for="search-name">Sendersuche</label><div class="field-control"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="7.6"/><path d="m16.4 16.4 5 5"/></svg><input id="search-name" class="input search-input" type="search" maxlength="120" placeholder="Sender suchen" enterkeyhint="search"></div></div>
+            <button type="button" class="filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="filter-options"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filter</span><svg class="icon filter-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
           </div>
-          <div class="filter-grid">
-            <div class="field"><label for="country">Land</label><select id="country" class="select"><option value="">Ganze Welt</option><option value="DE" selected>Deutschland</option><option value="AT">Österreich</option><option value="CH">Schweiz</option><option value="US">USA</option><option value="GB">Vereinigtes Königreich</option><option value="FR">Frankreich</option><option value="IT">Italien</option><option value="ES">Spanien</option><option value="NL">Niederlande</option><option value="JP">Japan</option><option value="BR">Brasilien</option><option value="AU">Australien</option></select></div>
-            <div class="field"><label for="region">Region / Bundesland</label><input class="input" id="region" type="text" list="regions" maxlength="90" value="Mecklenburg-Vorpommern" placeholder="Alle Regionen"><datalist id="regions"><option value="Mecklenburg-Vorpommern"><option value="Schleswig-Holstein"><option value="Hamburg"><option value="Berlin"><option value="Brandenburg"><option value="Niedersachsen"><option value="Bremen"><option value="Nordrhein-Westfalen"><option value="Hessen"><option value="Sachsen"><option value="Sachsen-Anhalt"><option value="Thüringen"><option value="Bayern"><option value="Baden-Württemberg"><option value="Rheinland-Pfalz"><option value="Saarland"></datalist></div>
-            <div class="field"><label for="genre">Genre</label><select class="select" id="genre"><option value="">Alle Genres</option><option value="pop">Pop</option><option value="rock">Rock</option><option value="jazz">Jazz</option><option value="electronic">Electronic</option><option value="dance">Dance</option><option value="classical">Klassik</option><option value="hip hop">Hip-Hop</option><option value="80s">80er</option><option value="90s">90er</option><option value="news">Nachrichten</option><option value="talk">Talk</option><option value="ambient">Ambient</option><option value="chillout">Chillout</option><option value="metal">Metal</option><option value="reggae">Reggae</option></select></div>
-            <div class="field"><label for="language">Sprache</label><select class="select" id="language"><option value="">Alle Sprachen</option><option value="german">Deutsch</option><option value="english">Englisch</option><option value="french">Französisch</option><option value="spanish">Spanisch</option><option value="italian">Italienisch</option><option value="portuguese">Portugiesisch</option><option value="japanese">Japanisch</option></select></div>
-            <div class="field"><label for="bitrate">Qualität</label><select class="select" id="bitrate"><option value="0">Alle Bitraten</option><option value="64">Ab 64 kbit/s</option><option value="128">Ab 128 kbit/s</option><option value="192">Ab 192 kbit/s</option><option value="256">Ab 256 kbit/s</option></select></div>
+          <p class="filter-summary" id="filter-summary">Deutschland · Mecklenburg-Vorpommern</p>
+          <div class="filter-options" id="filter-options" hidden>
+            <div class="filter-grid">
+              <div class="field"><label for="country">Land</label><select id="country" class="select"><option value="">Ganze Welt</option><option value="DE" selected>Deutschland</option><option value="AT">Österreich</option><option value="CH">Schweiz</option><option value="US">USA</option><option value="GB">Vereinigtes Königreich</option><option value="FR">Frankreich</option><option value="IT">Italien</option><option value="ES">Spanien</option><option value="NL">Niederlande</option><option value="JP">Japan</option><option value="BR">Brasilien</option><option value="AU">Australien</option></select></div>
+              <div class="field"><label for="region">Region</label><input class="input" id="region" type="text" list="regions" maxlength="90" value="Mecklenburg-Vorpommern" placeholder="Alle Regionen"><datalist id="regions"><option value="Mecklenburg-Vorpommern"><option value="Schleswig-Holstein"><option value="Hamburg"><option value="Berlin"><option value="Brandenburg"><option value="Niedersachsen"><option value="Bremen"><option value="Nordrhein-Westfalen"><option value="Hessen"><option value="Sachsen"><option value="Sachsen-Anhalt"><option value="Thüringen"><option value="Bayern"><option value="Baden-Württemberg"><option value="Rheinland-Pfalz"><option value="Saarland"></datalist></div>
+              <div class="field"><label for="genre">Genre</label><select class="select" id="genre"><option value="">Alle Genres</option><option value="pop">Pop</option><option value="rock">Rock</option><option value="jazz">Jazz</option><option value="electronic">Electronic</option><option value="dance">Dance</option><option value="classical">Klassik</option><option value="hip hop">Hip-Hop</option><option value="80s">80er</option><option value="90s">90er</option><option value="news">Nachrichten</option><option value="talk">Talk</option><option value="ambient">Ambient</option><option value="chillout">Chillout</option><option value="metal">Metal</option><option value="reggae">Reggae</option></select></div>
+              <div class="field"><label for="sort">Sortierung</label><select class="select" id="sort"><option value="clickcount">Beliebtheit</option><option value="clicktrend">Im Trend</option><option value="votes">Bewertungen</option><option value="name">Name A–Z</option><option value="random">Zufällig</option></select></div>
+              <div class="field"><label for="language">Sprache</label><select class="select" id="language"><option value="">Alle Sprachen</option><option value="german">Deutsch</option><option value="english">Englisch</option><option value="french">Französisch</option><option value="spanish">Spanisch</option><option value="italian">Italienisch</option><option value="portuguese">Portugiesisch</option><option value="japanese">Japanisch</option></select></div>
+              <div class="field"><label for="bitrate">Qualität</label><select class="select" id="bitrate"><option value="0">Alle Bitraten</option><option value="64">Ab 64 kbit/s</option><option value="128">Ab 128 kbit/s</option><option value="192">Ab 192 kbit/s</option><option value="256">Ab 256 kbit/s</option></select></div>
+            </div>
+            <label class="filter-check" for="https-only"><input id="https-only" type="checkbox"> Nur HTTPS-Streams</label>
+            <div class="filter-bottom"><button id="reset-filters" class="ghost-button" type="button">Filter zurücksetzen</button><button type="button" class="filter-done" id="filter-done">Fertig</button></div>
           </div>
-          <div class="filter-bottom"><label class="filter-check" for="https-only"><input id="https-only" type="checkbox"> Nur HTTPS-Streams</label><button id="reset-filters" class="ghost-button" type="button">Filter zurücksetzen (MV)</button></div>
           <button type="submit" class="sr-only">Sender suchen</button>
         </form>
-        <div class="result-status" role="status" aria-live="polite"><span id="results-label">Bereit zum Suchen</span><span class="sort-indicator"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4"/></svg><span id="sort-label">NACH BELIEBTHEIT</span></span></div>
+        <div class="result-status" role="status" aria-live="polite"><span id="results-label">Bereit zum Suchen</span><button class="ghost-button refresh-discovery" id="refresh-discovery" type="button" title="Gespeicherte Sender neu vom Verzeichnis abrufen" hidden>Aktualisieren</button><span class="sort-indicator"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4"/></svg><span id="sort-label">NACH BELIEBTHEIT</span></span></div>
         <div class="station-grid" id="discover-grid" aria-label="Gefundene Radiosender"></div>
         <div class="more-wrap"><button class="more-button" id="load-more" type="button" hidden>Mehr Sender laden</button></div>
       </section>
     </main>
 
   </div>
+
+  <dialog class="radio-info preset-label-dialog" id="preset-label-dialog" aria-labelledby="preset-label-title">
+    <div class="radio-info-head"><h2 id="preset-label-title">Tastenbeschriftung</h2><button class="radio-info-close" id="preset-label-cancel" type="button" aria-label="Abbrechen" title="Abbrechen">&times;</button></div>
+    <form class="radio-info-body" id="preset-label-form">
+      <p id="preset-label-station"></p>
+      <label for="preset-label-input">Kurzlabel (max. 8 Zeichen)</label>
+      <input class="input preset-label-input" id="preset-label-input" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <p class="label-help">Leer lassen oder automatisch beschriften, um das vorgeschlagene Label zu verwenden.</p>
+      <div class="label-actions"><button class="ghost-button" id="preset-label-reset" type="button">Automatisch</button><button class="primary-button" type="submit">Speichern</button></div>
+    </form>
+  </dialog>
 
   <dialog class="radio-info" id="radio-info" aria-labelledby="radio-info-title">
     <div class="radio-info-head">
@@ -118,6 +134,6 @@
   <audio id="stream-audio-analysis" preload="none" playsinline crossorigin="anonymous"></audio>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=15"></script>
+  <script src="./app.js?v=21"></script>
 </body>
 </html>

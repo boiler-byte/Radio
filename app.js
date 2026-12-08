@@ -33,8 +33,12 @@
     ];
     const PAGE_SIZE = 36;
     const DB_NAME = 'weltwelle-radio';
-    const DB_VERSION = 1;
+    const DB_VERSION = 2;
     const STORE = 'favorites';
+    const DISCOVERY_STORE = 'discoveryCache';
+    const DEFAULT_DISCOVERY_ID = 'de-mv-default';
+    const DISCOVERY_TTL = 24 * 60 * 60 * 1000;
+    const LOGO_RETRY_TTL = 7 * 24 * 60 * 60 * 1000;
     const SETTINGS_KEY = 'weltwelleRadio';
     const $ = (id) => document.getElementById(id);
     const els = {
@@ -43,17 +47,21 @@
       panelFavorites: $('panel-favorites'), panelDiscover: $('panel-discover'),
       favoritesGrid: $('favorites-grid'), favoritesEmpty: $('favorites-empty'),
       favoritesCount: $('favorites-count'), favoritePresets: $('favorite-presets'), magicEye: $('magic-eye'), magicEyeLight: $('magic-eye-light'), favoriteHint: $('favorite-sort-hint'), discoverGrid: $('discover-grid'),
-      resultsLabel: $('results-label'), sortLabel: $('sort-label'), loadMore: $('load-more'),
+      resultsLabel: $('results-label'), sortLabel: $('sort-label'), loadMore: $('load-more'), refreshDiscovery: $('refresh-discovery'),
       searchForm: $('search-form'), name: $('search-name'), country: $('country'),
+      filterToggle: $('filter-toggle'), filterOptions: $('filter-options'), filterSummary: $('filter-summary'), filterDone: $('filter-done'),
       region: $('region'), genre: $('genre'), language: $('language'),
       sort: $('sort'), bitrate: $('bitrate'), httpsOnly: $('https-only'),
       apiStatus: $('api-status'), apiStatusText: $('api-status-text'),
       radioInfo: $('radio-info'), radioInfoClose: $('radio-info-close'),
+      labelDialog: $('preset-label-dialog'), labelForm: $('preset-label-form'), labelInput: $('preset-label-input'),
+      labelStation: $('preset-label-station'), labelCancel: $('preset-label-cancel'), labelReset: $('preset-label-reset'),
       player: $('player'), playerArt: $('player-art'), playerName: $('player-name'),
       playerSub: $('player-sub'), playerStatus: $('player-status'),
       playerElapsed: $('player-elapsed'), playerToggle: $('player-toggle'), playerFavorite: $('player-favorite'),
       led: $('on-air-led'), audio: $('stream-audio'),
-      spectrum: $('spectrum'), spectrumStatus: $('spectrum-status'), spectrumBars: [$('spectrum-low'),$('spectrum-mid'),$('spectrum-high')],
+      spectrum: $('spectrum'), spectrumToggle: $('spectrum-toggle'), spectrumBars: [$('spectrum-low'),$('spectrum-mid'),$('spectrum-high')],
+      spectrumMirrors: [$('spectrum-low-mirror'),$('spectrum-mid-mirror'),$('spectrum-high-mirror')],
       volume: $('volume'), toast: $('toast')
     };
 
@@ -66,6 +74,7 @@
     };
 
     let db = null;
+    let databaseReady = Promise.resolve();
     let activeTab = 'favorites';
     const menuModes=['favorites','discover',null];
     const menuLabels={favorites:'Favoriten',discover:'Entdecken',blank:'Leere Seite'};
@@ -81,6 +90,9 @@
     let favoriteArtUrls = new Map();
     let stations = [];
     let discoveryLoaded = false;
+    let discoveryKey = '', nextOffset = 0, defaultCacheSavedAt = 0;
+    let discoveryFromCache = false;
+    let countriesLoaded = false, countriesLoading = false;
     let isLoading = false;
     let hasMore = false;
     let searchAbort = null;
@@ -103,26 +115,36 @@
     let favoritesRenderPending = false;
     let clickContext = null;
     let clickBuffer = null;
+    let editingLabelId = null, labelOpener = null;
     // Use a separate CORS-enabled element for Web Audio. Never attach the
     // ordinary playback element to a MediaElementAudioSourceNode: a server
     // without CORS permission would otherwise turn its audio into silence.
     const directAudio=els.audio, analysisAudio=$('stream-audio-analysis');
     const frequencyBands=[[40,250],[250,2000],[2000,12000]];
     let spectrumContext=null, spectrumAnalyser=null, spectrumSource=null, spectrumBins=null;
+    const spectrumModes=['left-right','inside-out','outside-in','off'];
+    const defaultSpectrumMode='inside-out';
+    const spectrumLabels={'left-right':'links nach rechts','inside-out':'innen nach außen','outside-in':'außen nach innen',off:'aus'};
+    function restoreSpectrumMode() {
+      const settings=readSettings();
+      // Preserve explicit mode choices and the legacy off preference.
+      return spectrumModes.includes(settings.spectrumMode) ? settings.spectrumMode : settings.spectrumVisible===false ? 'off' : defaultSpectrumMode;
+    }
+    let spectrumMode=restoreSpectrumMode();
     let spectrumFrame=null, spectrumLevels=[0,0,0], spectrumLastSignal=0;
     let spectrumBypassed=false, clickCounted=false;
     let spectrumResumeTimer=null, spectrumResumeEpoch=0, spectrumGraphFailed=false;
 
     function setSpectrumLevels(levels) {
-      levels.forEach((value,i)=>{ els.spectrumBars[i].style.transform=`scaleX(${value.toFixed(3)})`; });
+      levels.forEach((value,i)=>{
+        const transform=`scaleX(${value.toFixed(3)})`;
+        els.spectrumBars[i].style.transform=transform;
+        els.spectrumMirrors[i].style.transform=transform;
+      });
     }
     function setSpectrumStatus(state) {
-      const messages={idle:'Bereit',paused:'Pausiert',loading:'Verbinden …',error:'Stream nicht verfügbar',
-        live:'Live-Frequenzanalyse',waiting:'Warte auf Audiopegel',silent:'Kein messbarer Audiopegel',
-        unavailable:'Frequenzanalyse nicht verfügbar (Sender/Browser)',reduced:'Animation deaktiviert (reduzierte Bewegung)',hidden:'Anzeige im Hintergrund pausiert'};
-      const text='Bass · Mitten · Höhen — '+messages[state];
+      // Keep the internal analyser state; no separate status text in the UI.
       els.spectrum.dataset.state=state;
-      if (els.spectrumStatus.textContent!==text) els.spectrumStatus.textContent=text;
     }
     function restingSpectrumStatus() {
       if (lastAudioState==='playing') {
@@ -144,7 +166,7 @@
       return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     }
     function spectrumRunning() {
-      return !spectrumGraphFailed && els.audio===analysisAudio && spectrumContext?.state==='running' && spectrumAnalyser &&
+      return spectrumMode!=='off' && !spectrumGraphFailed && els.audio===analysisAudio && spectrumContext?.state==='running' && spectrumAnalyser &&
         lastAudioState==='playing' && playbackRequested && !analysisAudio.paused && !document.hidden && spectrumAllowed();
     }
     function drawSpectrum() {
@@ -179,6 +201,21 @@
       spectrumLastSignal=Date.now();
       setSpectrumStatus('waiting');
       spectrumFrame=requestAnimationFrame(drawSpectrum);
+    }
+    // Display preference only: keep the current audio element and Web Audio
+    // graph connected, so toggling never restarts or mutes a running stream.
+    function nextSpectrumMode() {
+      return spectrumModes[(spectrumModes.indexOf(spectrumMode)+1)%spectrumModes.length];
+    }
+    function setSpectrumMode(mode, persist=true) {
+      spectrumMode=spectrumModes.includes(mode)?mode:defaultSpectrumMode;
+      els.spectrum.dataset.mode=spectrumMode;
+      els.spectrum.hidden=spectrumMode==='off';
+      const current=spectrumLabels[spectrumMode], next=spectrumLabels[nextSpectrumMode()];
+      els.spectrumToggle.setAttribute('aria-label',`EQ-Anzeige: ${current}. Nächster Modus: ${next}.`);
+      els.spectrumToggle.title=`EQ: ${current} → ${next}`;
+      syncSpectrum();
+      if (persist) saveSettings({spectrumMode,spectrumVisible:spectrumMode!=='off'});
     }
     function clearSpectrumResumeTimer() {
       if (spectrumResumeTimer!==null) clearTimeout(spectrumResumeTimer);
@@ -268,7 +305,7 @@
     window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change',syncSpectrum);
 
 
-    // A very quiet, short, locally synthesized mechanical key sound.
+    // A short, distinct mechanical snap: spring attack, switch contact, housing resonance.
     function mechanicalClick() {
       try {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -276,23 +313,29 @@
         if (!clickContext || clickContext.state==='closed') {
           clickContext = new AudioContext();
           const rate=clickContext.sampleRate;
-          clickBuffer=clickContext.createBuffer(1,Math.ceil(rate*.065),rate);
+          clickBuffer=clickContext.createBuffer(1,Math.ceil(rate*.095),rate);
           const samples=clickBuffer.getChannelData(0);
           let seed=38127, previous=0;
           for (let i=0;i<samples.length;i++) {
             seed=(Math.imul(seed,1664525)+1013904223)>>>0;
             const noise=seed/2147483648-1;
-            const t=i/rate, second=Math.max(0,t-.021);
-            const burst=Math.exp(-t*220)+(t>=.021 ? .30*Math.exp(-second*300) : 0);
-            samples[i]=.075*(noise-previous*.8)*burst+.028*Math.sin(2*Math.PI*880*t)*Math.exp(-t*140);
+            const t=i/rate, contact=t-.012, release=t-.032;
+            const attack=Math.min(1,t*2800);
+            const snap=.33*(noise-previous*.68)*Math.exp(-t*205);
+            const thump=.20*Math.sin(2*Math.PI*180*t)*Math.exp(-t*82);
+            const latch=contact>=0 ? .19*(noise-previous*.55)*Math.exp(-contact*310)*Math.min(1,contact*3000) : 0;
+            const body=.10*Math.sin(2*Math.PI*520*t)*Math.exp(-t*155);
+            const tick=release>=0 ? .07*(noise-previous*.8)*Math.exp(-release*250)*Math.min(1,release*3000) : 0;
+            const tail=Math.min(1,(samples.length-i-1)/(rate*.004));
+            samples[i]=Math.max(-.75,Math.min(.75,(attack*(snap+thump+body)+latch+tick)*tail));
             previous=noise;
           }
         }
         const play=()=>{
           if (clickContext.state!=='running') return;
           const source=clickContext.createBufferSource();
-          source.buffer=clickBuffer; source.connect(clickContext.destination); source.start();
-          source.onended=()=>source.disconnect();
+          source.buffer=clickBuffer; source.connect(clickContext.destination);
+          source.onended=()=>source.disconnect(); source.start();
         };
         if (clickContext.state==='running') play();
         else void clickContext.resume().then(play).catch(()=>{});
@@ -373,6 +416,85 @@
       const words = station.name.replace(/[^\p{L}\p{N} ]/gu,' ').split(/\s+/).filter(Boolean);
       return ((words.length > 1 ? words[0][0] + words[1][0] : (words[0] || 'FM').slice(0,2)) || 'FM').toUpperCase();
     }
+    const PRESET_LABEL_MAX=8;
+    function cleanPresetLabel(value) {
+      const clean=String(value ?? '').normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/\s+/gu,' ').trim().toLocaleUpperCase('de-DE');
+      return [...clean].slice(0,PRESET_LABEL_MAX).join('').trim();
+    }
+    function automaticPresetLabel(station) {
+      const name=String(station.name || '').normalize('NFC').trim();
+      const rules=[
+        [/\bNDR\s*1\b/i,'NDR 1'], [/\bNDR\s*2\b/i,'NDR 2'], [/\bNDR\s*INFO\b/i,'NDR INFO'],
+        [/\bNDR\s*KULTUR\b/i,'NDR K'], [/\bN[\s-]*JOY\b/i,'N-JOY'], [/ostseewelle/i,'OSTSEE'],
+        [/antenne.*(?:mecklenburg|\bmv\b)/i,'ANT MV'], [/deutschlandfunk\s*kultur/i,'DLF K'],
+        [/deutschlandfunk\s*nova/i,'DLF NOVA'], [/deutschlandfunk/i,'DLF'],
+        [/radio\s*paloma/i,'PALOMA'], [/klassik\s*radio/i,'KLASSIK'], [/80s80s/i,'80S80S']
+      ];
+      for (const [pattern,label] of rules) if (pattern.test(name)) return label;
+      const words=name.replace(/[^\p{L}\p{N}&+.-]+/gu,' ').split(/\s+/).filter(Boolean);
+      const useful=words.filter(word=>!/^(radio|webradio|internetradio|live|stream|hit-radio)$/i.test(word));
+      const list=useful.length ? useful : words;
+      const full=list.join(' ');
+      if ([...full.toLocaleUpperCase('de-DE')].length<=PRESET_LABEL_MAX && full) return cleanPresetLabel(full);
+      const first=list[0] || 'RADIO';
+      const second=list[1] || '';
+      if (/^\d+[A-Za-z]?$/u.test(second) && [...(first+' '+second)].length<=PRESET_LABEL_MAX) return cleanPresetLabel(first+' '+second);
+      if (list.length>1 && [...first].length<=3) {
+        return cleanPresetLabel(first+' '+second);
+      }
+      return cleanPresetLabel(first);
+    }
+    function presetLabel(station) {
+      return cleanPresetLabel(station.shortLabel) || automaticPresetLabel(station);
+    }
+    function openLabelEditor(id,opener) {
+      const station=favoriteMap.get(id);
+      if (!station || els.labelDialog.open) return;
+      editingLabelId=id; labelOpener=opener;
+      els.labelStation.textContent=station.name;
+      els.labelInput.value=presetLabel(station);
+      els.labelInput.placeholder=automaticPresetLabel(station);
+      els.labelDialog.showModal();
+      els.labelInput.focus(); els.labelInput.select?.();
+    }
+    async function savePresetLabel(id,value) {
+      const station=favoriteMap.get(id);
+      if (!station) return false;
+      const updated={...station,shortLabel:cleanPresetLabel(value) || automaticPresetLabel(station)};
+      favoriteMap.set(id,updated);
+      renderFavoritePresets(orderedFavorites());
+      // Do not replace the favorite card or its focused control.
+      const button=[...els.favoritesGrid.children].find(card=>card.dataset.stationId===id)?.querySelector('.preset-label-edit');
+      if (button) updateLabelEditButton(button,updated);
+      try {
+        if (!db) throw new Error('IndexedDB nicht verfügbar');
+        await saveFavorite(updated);
+        showToast('Kurzlabel gespeichert');
+      } catch { showToast('Kurzlabel nur für diese Sitzung geändert.',true); }
+      return true;
+    }
+    function updateLabelEditButton(button,station) {
+      button.textContent=`${presetLabel(station)} · ✎`;
+      button.title='Tastenbeschriftung ändern';
+      button.setAttribute('aria-label',`Kurzlabel für ${station.name} ändern: ${presetLabel(station)}`);
+    }
+    els.labelForm.addEventListener('submit',event=>{
+      event.preventDefault();
+      if (editingLabelId!==null) void savePresetLabel(editingLabelId,els.labelInput.value);
+      els.labelDialog.close();
+    });
+    els.labelReset.addEventListener('click',()=>{
+      const station=favoriteMap.get(editingLabelId);
+      if (station) els.labelInput.value=automaticPresetLabel(station);
+      els.labelInput.focus();
+    });
+    els.labelCancel.addEventListener('click',()=>els.labelDialog.close());
+    els.labelDialog.addEventListener('close',()=>{
+      const id=editingLabelId;
+      editingLabelId=null;
+      const target=labelOpener?.isConnected ? labelOpener : [...els.favoritesGrid.children].find(card=>card.dataset.stationId===id)?.querySelector('.preset-label-edit');
+      labelOpener=null; target?.focus({preventScroll:true});
+    });
     function safeUrl(value) {
       try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) ? url.href : ''; }
       catch { return ''; }
@@ -419,17 +541,24 @@
             const store = database.createObjectStore(STORE, {keyPath:'stationuuid'});
             store.createIndex('savedAt','savedAt');
           }
+          if (!database.objectStoreNames.contains(DISCOVERY_STORE)) {
+            database.createObjectStore(DISCOVERY_STORE, {keyPath:'id'});
+          }
         };
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+          const database=request.result;
+          database.onversionchange=()=>{ database.close(); if (db===database) db=null; };
+          resolve(database);
+        };
         request.onerror = () => reject(request.error || new Error('Speicherfehler'));
         request.onblocked = () => reject(new Error('IndexedDB ist blockiert'));
       });
     }
-    function idbRequest(type, operation) {
+    function idbRequest(type, operation, storeName=STORE) {
       if (!db) return Promise.resolve(null);
       return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, type);
-        const request = operation(tx.objectStore(STORE));
+        const tx = db.transaction(storeName, type);
+        const request = operation(tx.objectStore(storeName));
         tx.oncomplete = () => resolve(request.result);
         request.onerror = () => reject(request.error || new Error('Datenbankfehler'));
         tx.onabort = () => reject(tx.error || new Error('Transaktion abgebrochen'));
@@ -438,6 +567,12 @@
     function saveFavorite(record) { return idbRequest('readwrite', store => store.put(record)); }
     function deleteFavorite(id) { return idbRequest('readwrite', store => store.delete(id)); }
     function allFavorites() { return idbRequest('readonly', store => store.getAll()); }
+    function readDiscoveryCache() {
+      return idbRequest('readonly',store=>store.get(DEFAULT_DISCOVERY_ID),DISCOVERY_STORE).catch(()=>null);
+    }
+    function saveDiscoveryCache(record) {
+      return idbRequest('readwrite',store=>store.put(record),DISCOVERY_STORE).catch(()=>null);
+    }
     function orderedFavorites() {
       return [...favoriteMap.values()].sort((a,b)=>{
         const ap=Number.isSafeInteger(a.position) && a.position>=0 ? a.position : Infinity;
@@ -549,17 +684,31 @@
       } finally { clearTimeout(timeout); }
     }
     async function improveFavoriteLogo(record) {
-      if (!record.favicon) return;
-      try {
-        const compressed = await loadAndCompressLogo(record.favicon);
-        const current = favoriteMap.get(record.stationuuid);
-        if (!current || current.savedAt !== record.savedAt) return;
-        const upgraded = {...current, artworkBlob:compressed};
-        favoriteMap.set(record.stationuuid,upgraded);
+      if (!safeUrl(record.favicon) || record.artworkKind==='logo' || navigator.onLine===false) return;
+      if (Date.now()-(record.artworkCheckedAt||0)<LOGO_RETRY_TTL) return;
+      let compressed=null;
+      try { compressed=await loadAndCompressLogo(record.favicon); }
+      catch { /* The original URL stays available for ordinary image display. */ }
+      const current=favoriteMap.get(record.stationuuid);
+      if (!current || current.savedAt!==record.savedAt || current.favicon!==record.favicon) return;
+      const upgraded={...current,artworkCheckedAt:Date.now()};
+      if (compressed) {
+        upgraded.artworkBlob=compressed;
+        upgraded.artworkKind='logo';
         updateArtworkUrl(record.stationuuid,compressed);
-        await saveFavorite(upgraded);
+      }
+      favoriteMap.set(record.stationuuid,upgraded);
+      try { await saveFavorite(upgraded); } catch { /* Keep the image for this session. */ }
+      if (compressed) {
         renderAllCards();
-      } catch { /* Remote images without CORS are replaced with the generated offline logo. */ }
+        if (currentStation?.stationuuid===record.stationuuid) setMediaSession(currentStation);
+      }
+    }
+    async function upgradeExistingLogos(items) {
+      // Limit concurrent requests while migrating older saved favorites.
+      const queue=items.filter(item=>item.artworkKind!=='logo' && safeUrl(item.favicon));
+      const worker=async()=>{ while (queue.length) await improveFavoriteLogo(queue.shift()); };
+      await Promise.all([worker(),worker()]);
     }
     async function toggleFavorite(station) {
       const id = station.stationuuid;
@@ -578,7 +727,7 @@
           if (favoriteMap.has(id)) return;
           const existing=orderedFavorites();
           const position=existing.length ? existing[existing.length-1].position+1 : 0;
-          const record = {...normalizeStation(station), savedAt:Date.now(), position, artworkBlob};
+          const record = {...normalizeStation(station), savedAt:Date.now(), position, artworkBlob, artworkKind:'fallback', shortLabel:automaticPresetLabel(station)};
           favoriteMap.set(id,record);
           updateArtworkUrl(id,record.artworkBlob);
           try { await saveFavorite(record); } catch { showToast('Favorit nur vorübergehend gespeichert: IndexedDB nicht verfügbar.',true); }
@@ -591,21 +740,37 @@
       }
     }
 
+    function artworkSources(station,useCached=true) {
+      const saved=useCached ? favoriteMap.get(station.stationuuid) : null;
+      const cached=useCached ? favoriteArtUrls.get(station.stationuuid) : null;
+      const remote=safeUrl(saved?.favicon || station.favicon);
+      // Never replace a visible original logo with a temporary generated image.
+      // Legacy blobs may be original artwork or fallback artwork; prefer their
+      // original URL online until their format can be migrated.
+      const candidates=saved?.artworkKind==='logo' || navigator.onLine===false
+        ? [cached,remote] : [remote,cached];
+      return [...new Set(candidates.filter(Boolean))];
+    }
+    function appendStationImage(container,sources,className='',lazy=true) {
+      if (!sources.length) return;
+      const img=document.createElement('img');
+      img.className=className; img.loading=lazy?'lazy':'eager'; img.decoding='async'; img.alt='';
+      img.referrerPolicy='no-referrer'; img.draggable=false;
+      let index=0;
+      img.addEventListener('error',()=>{
+        if (++index<sources.length) img.src=sources[index];
+        else img.classList.add('image-error');
+      });
+      img.src=sources[0];
+      container.appendChild(img);
+    }
     function makeArtwork(station, useCached = true) {
       const art=document.createElement('div');
       art.className='art';
       const letters=document.createElement('span');
       letters.className='art-letters'; letters.textContent=initials(station);
       art.appendChild(letters);
-      const imageUrl=(useCached && favoriteArtUrls.get(station.stationuuid)) || safeUrl(station.favicon);
-      if (imageUrl) {
-        const img=document.createElement('img');
-        img.loading='lazy'; img.decoding='async'; img.alt='';
-        img.referrerPolicy='no-referrer';
-        img.addEventListener('error', () => img.classList.add('image-error'),{once:true});
-        img.src=imageUrl;
-        art.appendChild(img);
-      }
+      appendStationImage(art,artworkSources(station,useCached));
       return art;
     }
     function makeStationCard(station, isFavoriteCard=false) {
@@ -648,6 +813,13 @@
       const category=document.createElement('span'); category.textContent=station.codec || 'RADIO';
       tags.append(tagText,tagDot,category);
       main.append(name,place,tags);
+      if (isFavoriteCard) {
+        const edit=document.createElement('button');
+        edit.type='button'; edit.className='preset-label-edit';
+        updateLabelEditButton(edit,station);
+        edit.addEventListener('click',()=>openLabelEditor(station.stationuuid,edit));
+        main.appendChild(edit);
+      }
       if (!isFavoriteCard) {
         const marker=document.createElement('span');
         marker.className='favorite-marker'; marker.textContent='Favorit'; marker.hidden=!saved;
@@ -736,14 +908,17 @@
           button=document.createElement('button');
           button.type='button'; button.className='preset-button';
           button.dataset.stationId=station.stationuuid;
-          button.appendChild(document.createElement('span'));
+          const label=document.createElement('span'); label.className='preset-label';
+          button.appendChild(label);
           button.addEventListener('click',()=>{
             const latest=favoriteMap.get(button.dataset.stationId);
             if (latest) { pressPreset(button); toggleStation(latest); }
           });
           button.addEventListener('animationend',()=>button.classList.remove('key-strike'));
         }
-        button.firstElementChild.textContent=station.name;
+        const label=button.firstElementChild;
+        label.textContent=presetLabel(station);
+        button.classList.toggle('long-label',[...label.textContent].length>6);
         button.title=station.name;
         const active=playbackRequested && currentStation?.stationuuid===station.stationuuid;
         button.setAttribute('aria-label',`${station.name} ${active ? 'pausieren' : 'abspielen'}`);
@@ -905,7 +1080,7 @@
     document.addEventListener('keydown',event=>{ if (event.key==='Escape' && (drag || dragCandidate)) finishDrag(false); });
     function renderDiscovery() {
       els.discoverGrid.replaceChildren(...stations.map(item=>makeStationCard(item)));
-      els.resultsLabel.textContent=stations.length ? `${stations.length} Sender geladen${hasMore ? ' · weitere verfügbar' : ''}` : (discoveryLoaded ? 'Keine Sender gefunden' : 'Bereit zum Suchen');
+      els.resultsLabel.textContent=stations.length ? `${stations.length} Sender geladen${discoveryFromCache ? ' · lokal gespeichert' : ''}${hasMore ? ' · weitere verfügbar' : ''}` : (discoveryLoaded ? 'Keine Sender gefunden' : 'Bereit zum Suchen');
       els.loadMore.hidden=!hasMore || !stations.length;
       els.loadMore.disabled=isLoading;
     }
@@ -962,55 +1137,133 @@
       if (els.httpsOnly.checked) filters.is_https='true';
       return filters;
     }
+    function updateFilterSummary() {
+      const country=els.country.value ? displayCountry({countrycode:els.country.value}) : 'Weltweit';
+      const region=els.region.value.trim();
+      const extra=[Boolean(els.genre.value),Boolean(els.language.value),Number(els.bitrate.value)>0,
+        Boolean(els.httpsOnly.checked),Boolean(els.sort.value && els.sort.value!=='clickcount')].filter(Boolean).length;
+      els.filterSummary.textContent=[country,region,extra ? `${extra} weitere${extra===1?'r Filter':' Filter'}` : ''].filter(Boolean).join(' · ');
+    }
+    function setFiltersExpanded(expanded,restoreFocus=false) {
+      els.filterOptions.hidden=!expanded;
+      els.filterToggle.setAttribute('aria-expanded',String(expanded));
+      if (!expanded && restoreFocus) els.filterToggle.focus({preventScroll:true});
+    }
     function updateSortLabel() {
       const map={clickcount:'NACH BELIEBTHEIT',clicktrend:'IM TREND',votes:'NACH BEWERTUNGEN',name:'NAME A–Z',random:'ZUFÄLLIGE REIHENFOLGE'};
       els.sortLabel.textContent=map[els.sort.value] || 'NACH BELIEBTHEIT';
     }
-    async function searchStations(reset=true) {
+    function isDefaultDiscovery(filters) {
+      return filters.countrycode==='DE' && filters.state==='Mecklenburg-Vorpommern' &&
+        filters.order==='clickcount' && !filters.name && !filters.tag && !filters.language &&
+        !filters.bitrateMin && !filters.is_https;
+    }
+    function validDiscoveryCache(record) {
+      return record?.id===DEFAULT_DISCOVERY_ID && Array.isArray(record.stations) &&
+        Number.isFinite(record.savedAt) && Number.isSafeInteger(record.nextOffset) &&
+        record.nextOffset>=0 && typeof record.hasMore==='boolean';
+    }
+    function displayDiscoveryCache(record) {
+      stations=record.stations.map(normalizeStation).filter(s=>s.stationuuid && (s.url_resolved || s.url));
+      nextOffset=record.nextOffset;
+      hasMore=record.hasMore;
+      defaultCacheSavedAt=record.savedAt;
+      discoveryFromCache=true;
+      discoveryLoaded=true;
+      isLoading=false;
+      renderDiscovery();
+      if (!stations.length) showSearchMessage('Keine Sender auf dieser Frequenz.','Passe die Filter an oder aktualisiere das lokale Senderverzeichnis.');
+      // A local result does not prove that the API is currently reachable.
+      if (els.apiStatus.dataset.status!=='online') setApiStatus(navigator.onLine===false?'offline':'idle','Sender lokal gespeichert');
+    }
+    async function searchStations(reset=true,forceRefresh=false) {
+      updateFilterSummary();
       if (activeTab!=='discover') {
         if (reset) discoverySearchPending=true;
         return;
       }
+      const filters=readFilters();
+      const key=JSON.stringify(filters);
+      const useCache=isDefaultDiscovery(filters);
+      if (!reset && discoveryKey!==key) return searchStations(true);
       if (reset) { discoverySearchPending=false; clearTimeout(debounceTimer); }
       if (!reset && (isLoading || !hasMore)) return;
       if (searchAbort) searchAbort.abort();
-      searchAbort=new AbortController();
+      const controller=new AbortController(); searchAbort=controller;
       const sequence=++searchSequence;
       isLoading=true;
       updateSortLabel();
-      const offset=reset ? 0 : stations.length;
-      if (reset) { stations=[]; showLoadingCards(); }
+      els.refreshDiscovery.hidden=!useCache;
+      els.refreshDiscovery.disabled=true;
+      const offset=reset ? 0 : nextOffset;
+      if (reset) {
+        discoveryKey=key; nextOffset=0; defaultCacheSavedAt=0;
+        discoveryFromCache=false; stations=[]; hasMore=false;
+        showLoadingCards();
+      }
       els.loadMore.disabled=true;
       els.loadMore.textContent='Lade Sender ...';
+      let cached=null;
       try {
-        const response=await apiGet('stations/search',{...readFilters(),offset:String(offset)},searchAbort.signal);
-        if (sequence!==searchSequence) return;
+        if (reset && useCache) {
+          // On startup the restored menu may open before IndexedDB has opened.
+          await databaseReady;
+          if (sequence!==searchSequence || controller.signal.aborted) return;
+          cached=await readDiscoveryCache();
+          if (sequence!==searchSequence || controller.signal.aborted) return;
+          if (!validDiscoveryCache(cached)) cached=null;
+          const fresh=cached && Date.now()-cached.savedAt<DISCOVERY_TTL;
+          if (cached && ((!forceRefresh && fresh) || navigator.onLine===false)) {
+            displayDiscoveryCache(cached);
+            return;
+          }
+        }
+        const response=await apiGet('stations/search',{...filters,offset:String(offset)},controller.signal);
+        if (sequence!==searchSequence || controller.signal.aborted) return;
         if (!Array.isArray(response)) throw new Error('Ungültiges API-Ergebnis');
         const received=response.map(normalizeStation).filter(s=>s.stationuuid && (s.url_resolved || s.url));
         const ids=new Set(stations.map(s=>s.stationuuid));
         stations.push(...received.filter(s => !ids.has(s.stationuuid) && ids.add(s.stationuuid)));
+        nextOffset=offset+response.length;
         hasMore=response.length===PAGE_SIZE;
         discoveryLoaded=true;
         isLoading=false;
+        if (useCache) {
+          if (reset || !defaultCacheSavedAt) defaultCacheSavedAt=Date.now();
+          // Store the entire loaded default result, including pagination. Keep
+          // the first-page timestamp so loading another page cannot extend TTL.
+          void saveDiscoveryCache({id:DEFAULT_DISCOVERY_ID,savedAt:defaultCacheSavedAt,
+            stations:[...stations],nextOffset,hasMore});
+        }
         renderDiscovery();
         if (!stations.length) showSearchMessage('Keine Sender auf dieser Frequenz.','Passe Land, Region oder weitere Filter an. Mit „Filter zurücksetzen“ gelangst du wieder nach Mecklenburg-Vorpommern.');
       } catch (error) {
-        if (sequence!==searchSequence || searchAbort.signal.aborted) return;
+        if (sequence!==searchSequence || controller.signal.aborted) return;
         isLoading=false;
-        hasMore=false;
         discoveryLoaded=true;
-        els.resultsLabel.textContent='Keine Verbindung zum Senderverzeichnis';
-        if (reset) showSearchMessage('Das Signal ist gerade schwach.','Die Sendersuche benötigt eine Internetverbindung. Gespeicherte Favoriten bleiben in der App sichtbar.',true);
-        else showToast('Weitere Sender konnten nicht geladen werden.',true);
+        if (reset && cached) {
+          displayDiscoveryCache(cached);
+          return;
+        }
+        if (reset) {
+          hasMore=false;
+          els.resultsLabel.textContent='Keine Verbindung zum Senderverzeichnis';
+          showSearchMessage('Das Signal ist gerade schwach.','Die Sendersuche benötigt eine Internetverbindung. Gespeicherte Favoriten bleiben in der App sichtbar.',true);
+        } else {
+          renderDiscovery();
+          showToast('Weitere Sender konnten nicht geladen werden.',true);
+        }
       } finally {
         if (sequence===searchSequence) {
           isLoading=false;
           els.loadMore.disabled=false;
           els.loadMore.textContent='Mehr Sender laden';
+          els.refreshDiscovery.disabled=false;
         }
       }
     }
     function scheduleSearch() {
+      updateFilterSummary();
       clearTimeout(debounceTimer);
       debounceTimer=setTimeout(()=>void searchStations(true),460);
     }
@@ -1048,6 +1301,7 @@
       els.menuGlyph.innerHTML=menuIcons[mode];
       els.panelFavorites.hidden=!fav;
       els.panelDiscover.hidden=!discover;
+      if (!discover) setFiltersExpanded(false);
       saveSettings({activeTab:tab});
       if (discover && (discoverySearchPending || (!discoveryLoaded && !isLoading))) void searchStations(true);
     }
@@ -1129,6 +1383,13 @@
       if (document.activeElement!==els.volumeDial || !event.deltaY) return;
       event.preventDefault(); setVolume(volumeValue+(event.deltaY<0?.05:-.05));
     },{passive:false});
+    els.filterToggle.addEventListener('click',()=>setFiltersExpanded(els.filterOptions.hidden));
+    els.filterDone.addEventListener('click',()=>setFiltersExpanded(false,true));
+    els.searchForm.addEventListener('keydown',event=>{
+      if (event.key==='Escape' && !els.filterOptions.hidden) {
+        event.preventDefault(); setFiltersExpanded(false,true);
+      }
+    });
     els.name.addEventListener('input',scheduleSearch);
     els.region.addEventListener('input',scheduleSearch);
     [els.genre,els.language,els.sort,els.bitrate,els.httpsOnly].forEach(input=>input.addEventListener('change',()=>{
@@ -1150,8 +1411,14 @@
       clearTimeout(debounceTimer); void searchStations(true);
     });
     els.loadMore.addEventListener('click',()=>void searchStations(false));
+    els.refreshDiscovery.addEventListener('click',()=>void searchStations(true,true));
+    // The static German/default country options need no API call on startup.
+    // Only fetch the full list if the country selector is actually used.
+    els.country.addEventListener('focus',()=>void loadCountries());
 
     async function loadCountries() {
+      if (countriesLoaded || countriesLoading || navigator.onLine===false) return;
+      countriesLoading=true;
       try {
         const codes=await apiGet('countrycodes',{order:'stationcount',reverse:'true',hidebroken:'true',limit:'300'});
         if (!Array.isArray(codes)) return;
@@ -1165,7 +1432,9 @@
         supportedCodes.forEach(code=>fragment.appendChild(new Option(regionNames.of(code),code)));
         els.country.replaceChildren(fragment);
         els.country.value=selected;
+        countriesLoaded=true;
       } catch { /* Static choices remain available if country discovery fails. */ }
+      finally { countriesLoading=false; }
     }
 
     // One active media element continues across tabs; optional analysis has a direct-playback fallback.
@@ -1208,7 +1477,7 @@
     function setMediaSession(station) {
       if (!('mediaSession' in navigator)) return;
       try {
-        const img=favoriteArtUrls.get(station.stationuuid) || safeUrl(station.favicon);
+        const img=artworkSources(station)[0];
         navigator.mediaSession.metadata=new MediaMetadata({
           title:station.name, artist:'RADIO · LIVE', album:displayPlace(station),
           artwork:img ? [{src:img}] : []
@@ -1368,6 +1637,8 @@
       if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata=null; } catch {} }
     }
     setVolume(restoreVolume(),false);
+    setSpectrumMode(spectrumMode,false);
+    els.spectrumToggle.addEventListener('click',()=>setSpectrumMode(nextSpectrumMode()));
     els.volume.addEventListener('input',()=>setVolume(Number(els.volume.value)));
     els.magicEye.addEventListener('click',()=>{ if (!els.player.hidden) togglePlayback(); });
     syncMagicEye();
@@ -1405,7 +1676,7 @@
       media.addEventListener('ended',()=>{if(media===els.audio && currentStation) { playbackRequested=false; ++playAttempt; clearSpectrumResumeTimer(); pauseStopwatch(); playerSetState('paused'); }});
     }
     document.addEventListener('keydown',event=>{
-      if (event.defaultPrevented || event.code!=='Space' || !currentStation || event.repeat || drag || els.radioInfo.open) return;
+      if (event.defaultPrevented || event.code!=='Space' || !currentStation || event.repeat || drag || els.radioInfo.open || els.labelDialog.open) return;
       if (document.activeElement===els.volumeDial || ['INPUT','SELECT','TEXTAREA','BUTTON'].includes(document.activeElement?.tagName)) return;
       event.preventDefault(); togglePlayback();
     });
@@ -1426,12 +1697,13 @@
         renderAllCards();
         showToast('IndexedDB ist hier nicht verfügbar. Favoriten bleiben nur bis zum Neuladen erhalten.',true);
       }
-      // Country options load independently of the restored menu state.
-      void loadCountries();
+      // Migration runs in the background of this page, not before cached search.
+      void upgradeExistingLogos(orderedFavorites());
     }
-    window.addEventListener('pagehide',()=>{
+    window.addEventListener('pagehide',event=>{
+      if (event.persisted) return;
       for (const url of favoriteArtUrls.values()) URL.revokeObjectURL(url);
     });
+    databaseReady=initialize();
     setTab(restoreTab());
-    void initialize();
   })();
