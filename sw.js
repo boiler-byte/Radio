@@ -1,14 +1,14 @@
 /* Radio PWA — app-shell-only caching; never cache external live streams. */
-const CACHE_NAME = 'radio-shell-2026-11-v1';
+const CACHE_NAME = 'radio-shell-2026-12-v15';
 const BASE = new URL('./', self.location.href);
 const INDEX = new URL('index.html', BASE).href;
-const PRECACHE = ['index.html', 'radio.webp', 'manifest.webmanifest',
+const PRECACHE = ['index.html', 'style.css?v=15', 'app.js?v=15', 'radio.webp', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png'].map(path => new URL(path, BASE).href);
 const STATIC_PATHS = new Set(PRECACHE);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE.map(url => new Request(url, {cache:'reload'})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
