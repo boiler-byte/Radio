@@ -1,0 +1,7 @@
+.station-card.sortable-favorite { cursor:pointer; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.sortable-favorite img { -webkit-user-drag:none; }
+.sortable-favorite:focus-visible { outline:2px solid var(--amber); outline-offset:3px; }
+.is-sorting .station-card { transform:none; transition:none; }
+.is-sorting .drag-placeholder { opacity:.32; border:2px dashed var(--amber); background:var(--panel-hi); }
+.favorite-drag-ghost { position:fixed; z-index:50; left:0; top:0; margin:0; pointer-events:none; opacity:.95; cursor:grabbing; box-shadow:0 12px 30px #0009; border-color:var(--amber); transition:none; }
+.is-sorting { cursor:grabbing; }

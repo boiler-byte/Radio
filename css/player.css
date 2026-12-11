@@ -1,0 +1,25 @@
+/* PLAYER */
+.player { position:fixed; z-index:30; bottom:0; left:0; right:0; border-top:1px solid #886747; background:rgba(36,22,17,.975); box-shadow:0 -12px 55px rgba(0,0,0,.47); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); }
+.player::before { content:''; position:absolute; left:0; right:0; top:0; height:2px; background:linear-gradient(90deg,var(--amber),#9B7040 63%,transparent); opacity:.7; }
+.player-inner { width:min(1220px,calc(100% - 72px)); margin:0 auto; min-height:103px; display:flex; align-items:center; gap:20px; padding:16px 0; }
+.player .art { width:60px; height:60px; }
+.player-info { min-width:0; flex:1; }
+.now-label { display:flex; align-items:center; gap:7px; font:10px var(--mono); text-transform:uppercase; letter-spacing:.12em; color:var(--amber); margin-bottom:5px; }
+.on-air-led { width:6px; height:6px; border-radius:50%; background:var(--red); box-shadow:0 0 0 4px rgba(200,119,103,.10); }
+.on-air-led.is-live { background:#A6C091; box-shadow:0 0 0 4px rgba(167,199,138,.09); animation:pulse 2.4s infinite; }
+@keyframes pulse { 50% { opacity:.5; } }
+.player-name { display:block; font-weight:800; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.player-sub { margin-top:4px; font:10px var(--mono); color:var(--muted); letter-spacing:.06em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.player-runtime { padding:0 24px; border-left:1px solid var(--line); border-right:1px solid var(--line); text-align:center; white-space:nowrap; }
+.player-runtime span { display:block; font:9px var(--mono); color:var(--muted); letter-spacing:.13em; }
+.player-runtime strong { display:block; font:20px var(--mono); font-weight:normal; color:var(--text); font-variant-numeric:tabular-nums; margin-top:2px; }
+.player-controls { display:flex; align-items:center; gap:18px; }
+.player .player-favorite { width:42px; height:42px; flex:none; margin:0; border-radius:50%; }
+.player .player-favorite .icon { width:20px; height:20px; }
+.round-play { display:grid; place-items:center; width:53px; height:53px; border-radius:50%; border:1px solid var(--amber); background:var(--amber); color:#241611; transition:transform .16s,background .16s; }
+.round-play:hover { transform:scale(1.05); background:#E0B778; }
+.round-play .icon { width:23px; height:23px; }
+.volume { display:flex; align-items:center; gap:10px; color:var(--muted); }
+.volume .icon { width:19px; height:19px; }
+.volume input { width:89px; accent-color:var(--amber); cursor:pointer; }
+#stream-audio, #stream-audio-analysis { display:none; }

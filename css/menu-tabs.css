@@ -1,0 +1,6 @@
+.menu-tabs { display:flex; gap:4px; max-width:440px; margin:24px auto 0; padding:4px; border:1px solid var(--line); border-radius:8px; background:#332219; }
+.menu-tabs button { flex:1; min-height:44px; padding:8px 12px; border:1px solid transparent; border-radius:5px; background:transparent; color:var(--muted); font:inherit; cursor:pointer; }
+.menu-tabs button[aria-selected="true"] { background:#65442f; color:#ffe2a3; border-color:var(--amber); }
+.menu-tabs button:focus-visible, .preset-empty:focus-visible { outline:2px solid var(--amber); outline-offset:-2px; }
+.preset-empty { flex:1; min-width:0; border:0; background:transparent; color:#e4c59d; font:clamp(8px,1vw,12px) var(--mono); white-space:nowrap; cursor:pointer; }
+.preset-empty:hover { color:#ffe2a3; }

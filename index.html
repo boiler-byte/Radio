@@ -13,7 +13,21 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <meta name="description" content="Radio. Mehr nicht. Retro-Webradio mit Radio Browser, lokalen Favoriten und Live-Player.">
   <title>Radio — Mehr nicht.</title>
-  <link rel="stylesheet" href="./style.css?v=24">
+  <link rel="stylesheet" href="./style.css?v=28">
+  <link rel="stylesheet" href="./css/radio.css?v=28">
+  <link rel="stylesheet" href="./css/panels.css?v=28">
+  <link rel="stylesheet" href="./css/filters.css?v=28">
+  <link rel="stylesheet" href="./css/station-cards.css?v=28">
+  <link rel="stylesheet" href="./css/player.css?v=28">
+  <link rel="stylesheet" href="./css/dialogs.css?v=28">
+  <link rel="stylesheet" href="./css/responsive.css?v=28">
+  <link rel="stylesheet" href="./css/radio-controls.css?v=28">
+  <link rel="stylesheet" href="./css/favorites-sort.css?v=28">
+  <link rel="stylesheet" href="./css/spectrum.css?v=28">
+  <link rel="stylesheet" href="./css/presets.css?v=28">
+  <link rel="stylesheet" href="./css/responsive-refinements.css?v=28">
+  <link rel="stylesheet" href="./css/menu-tabs.css?v=28">
+  <link rel="stylesheet" href="./css/diagnostics.css?v=28">
 </head>
 <body>
   <div class="shell">
@@ -66,6 +80,7 @@
           <div class="subtle-note">Favoriten und komprimierte Logos bleiben in diesem Browser gespeichert.</div>
         </div>
         <div id="favorite-sort-hint" class="sr-only" role="status" aria-live="polite"></div>
+        <p class="preset-count-note"><span id="preset-count-prefix">Die ersten</span> <select id="preset-count" aria-label="Anzahl der Sender in der Radio-Knopfleiste"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5" selected>5</option></select> <span id="preset-count-suffix">Sender werden in der Radio-Knopfleiste dargestellt.</span></p>
         <div class="station-grid" id="favorites-grid" hidden aria-label="Gespeicherte Lieblingssender"></div>
       </section>
 
@@ -119,7 +134,7 @@
       <p>VERZEICHNIS: <a href="https://www.radio-browser.info/" target="_blank" rel="noopener noreferrer">RADIO-BROWSER.INFO</a></p>
       <p>DATEN DER SENDER EIGENVERANTWORTLICH</p>
       <details class="stream-diagnostics">
-        <summary>STREAM-DIAGNOSE · V24</summary>
+        <summary>STREAM-DIAGNOSE · V28</summary>
         <p>Audio-Modus: <span id="stream-diagnostics-mode">Automatisch</span></p>
         <label class="stream-direct-label"><input id="stream-direct-mode" type="checkbox"> Kompatibilitätsmodus (ohne EQ)</label>
         <p>Direkte Audiowiedergabe ohne Frequenzvisualisierung. Beim Wechsel wird ein laufender Stream neu verbunden.</p>
@@ -151,6 +166,27 @@
   <audio id="stream-audio-analysis" preload="none" playsinline crossorigin="anonymous"></audio>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=24"></script>
+  <!-- Klassische Skripte: Reihenfolge beachten; app.js startet zuletzt. -->
+  <script defer src="./js/core/config.js?v=28"></script>
+  <script defer src="./js/core/state.js?v=28"></script>
+  <script defer src="./js/core/settings.js?v=28"></script>
+  <script defer src="./js/platform/pwa.js?v=28"></script>
+  <script defer src="./js/audio/spectrum.js?v=28"></script>
+  <script defer src="./js/audio/recovery.js?v=28"></script>
+  <script defer src="./js/audio/diagnostics.js?v=28"></script>
+  <script defer src="./js/ui/common.js?v=28"></script>
+  <script defer src="./js/stations/model.js?v=28"></script>
+  <script defer src="./js/stations/api.js?v=28"></script>
+  <script defer src="./js/core/database.js?v=28"></script>
+  <script defer src="./js/favorites/store.js?v=28"></script>
+  <script defer src="./js/stations/artwork.js?v=28"></script>
+  <script defer src="./js/favorites/presets.js?v=28"></script>
+  <script defer src="./js/ui/station-cards.js?v=28"></script>
+  <script defer src="./js/favorites/sorting.js?v=28"></script>
+  <script defer src="./js/stations/discovery.js?v=28"></script>
+  <script defer src="./js/ui/menu.js?v=28"></script>
+  <script defer src="./js/audio/volume.js?v=28"></script>
+  <script defer src="./js/audio/player.js?v=28"></script>
+  <script defer src="./app.js?v=28"></script>
 </body>
 </html>

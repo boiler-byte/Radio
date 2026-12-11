@@ -1,0 +1,11 @@
+/* v24: diagnostics stay inside the existing radio information dialog. */
+.stream-diagnostics { display:block; min-width:0; border-top:1px solid var(--line); padding-top:12px; letter-spacing:0; }
+.stream-diagnostics summary { cursor:pointer; color:var(--amber); font-weight:bold; letter-spacing:.05em; }
+.stream-diagnostics[open] > :not(summary) { margin-top:10px; }
+.stream-diagnostics label { display:block; }
+.stream-direct-label input { vertical-align:middle; accent-color:var(--amber); }
+#stream-diagnostics-log { display:block; box-sizing:border-box; width:100%; min-width:0; resize:vertical; background:var(--panel-hi); color:var(--text); border:1px solid var(--line); padding:8px; font:11px/1.5 var(--mono); }
+.stream-diagnostics-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.radio-info.legacy-dialog { position:fixed; z-index:1000; top:16px; left:16px; right:16px; display:block; }
+
+.radio-info:not([open]) { display:none; }

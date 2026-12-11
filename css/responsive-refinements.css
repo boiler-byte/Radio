@@ -1,0 +1,29 @@
+/* The complete radio, not just its image, grows with its overlays. The
+   inner brass frame spans ~85% of the photograph; 118% crops the wood. */
+@media (max-width:600px) and (orientation:portrait) {
+  .hero { width:calc(100% + 34px); margin-inline:-17px; overflow:hidden; }
+  .hero-radio { width:118%; flex:0 0 118%; max-width:none; }
+  .preset-button { padding:1px 1px 5px; }
+}
+
+@media (max-width:730px) {
+  .filter-panel { padding:12px; margin-bottom:14px; }
+  .filter-top { gap:8px; }
+  .filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 10px; }
+  .filter-grid .field:nth-child(-n+2) { grid-column:1 / -1; }
+  .filter-panel .input,.filter-panel .select { font-size:16px; min-height:46px; }
+  .filter-toggle { min-height:46px; }
+  .filter-summary { font-size:12px; }
+}
+@media (max-width:360px) {
+  .filter-panel { padding:10px; }
+  .filter-toggle { padding-inline:9px; gap:5px; }
+  .filter-toggle > .icon-sm { display:none; }
+  .filter-panel .search-input { padding-left:32px; }
+  .filter-panel .field-control > .icon { left:10px; }
+  .filter-grid .field:nth-child(n+3) { grid-column:1 / -1; }
+}
+
+/* V22: marker and level arc share the same square SVG coordinate system. */
+.volume-dial { height:auto; aspect-ratio:1 / 1; }
+.volume-ring { inset:auto; left:50%; top:50%; transform:translate(-50%,-50%); display:block; }

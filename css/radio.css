@@ -1,0 +1,140 @@
+/* Statusanzeige auf der oberen Holzleiste des Radios. */
+.api-status {
+  position: absolute; z-index: 3; top: 5%; left: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: clamp(1px, .3vw, 4px) clamp(5px, .85vw, 11px);
+  border: 1px solid rgba(217, 168, 99, .4);
+  border-radius: 30px;
+  background: rgba(29, 17, 13, .84);
+  box-shadow: 0 1px 7px rgba(0, 0, 0, .35);
+  color: #F0DFC2; text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
+  font: clamp(6px, 1.05vw, 11px) var(--mono);
+  line-height: 1.1; letter-spacing: .07em; text-transform: uppercase;
+  white-space: nowrap; pointer-events: auto;
+  min-height: clamp(18px, 2.8vw, 26px);
+}
+.api-status::after { content: ''; position: absolute; inset: -5px; border-radius: inherit; }
+.api-status:hover { border-color: var(--amber); background: rgba(53,34,23,.94); }
+.api-status:active { background: rgba(29,17,13,.97); }
+.api-status .dot {
+  position: absolute; right: calc(100% + clamp(4px, .7vw, 8px));
+  width: clamp(3px, .65vw, 7px); height: clamp(3px, .65vw, 7px);
+  border-radius: 50%; background: var(--amber);
+  box-shadow: 0 0 0 3px rgba(196,154,89,.1);
+}
+.api-status[data-status="online"] .dot { background: var(--green); box-shadow: 0 0 0 3px rgba(163,185,147,.14); }
+.api-status[data-status="offline"] .dot { background: var(--red); box-shadow: 0 0 0 3px rgba(200,119,103,.14); }
+
+/* Der linke Drehknopf schaltet das Menue, der rechte regelt die Lautstaerke. */
+.hero { display: flex; justify-content: center; align-items: center; margin-top: 25px; }
+.hero-radio { position: relative; width: min(100%, 980px); line-height: 0; }
+.hero-image { display: block; width: 100%; height: auto; object-fit: contain; }
+/* Senderspeicher: deckt die fotografierte Drucktastenreihe ab. */
+.preset-strip {
+  position:absolute; z-index:4; left:29%; width:42%; bottom:13.9%;
+  height:7.7%; min-height:28px; display:flex; align-items:stretch;
+  gap:2px; padding:2px; overflow:hidden;
+  border:1px solid #392419; border-radius:3px;
+  background:linear-gradient(180deg,#34251b 0%,#6e4932 48%,#80583d 100%);
+  box-shadow:inset 0 2px 5px #1d130d,0 1px 2px #241611;
+  scrollbar-width:thin; scrollbar-color:#a47b50 #3c291f;
+  line-height:1.05; overscroll-behavior-x:contain;
+}
+.preset-strip:empty::after {
+  content:'Keine Favoriten'; margin:auto; white-space:nowrap;
+  color:#e4c59d; font:clamp(8px,1vw,12px) var(--mono);
+}
+.preset-button {
+  flex:1 1 0; min-width:0;
+  display:grid; place-items:center; padding:2px 3px;
+  color:#29190f; font:700 clamp(9px,1.05vw,12px)/1.05 var(--sans);
+  text-align:center; border:1px solid #43291a; border-radius:3px;
+  background:linear-gradient(180deg,#c59a70 0%,#af8059 65%,#926441 72%,#74492f 100%);
+  box-shadow:inset 0 1px 1px #e7bd94,inset 0 -2px 2px #57351e,0 1px 2px #21130d;
+  text-shadow:0 1px rgba(255,230,190,.25);
+  -webkit-tap-highlight-color:transparent;
+}
+.preset-button span {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  overflow:hidden; overflow-wrap:anywhere; max-width:100%;
+}
+.preset-button:hover { background:linear-gradient(180deg,#dfb486,#b98a59 72%,#90603c); }
+.preset-button[aria-pressed="true"], .preset-button:active {
+  color:#f6deb3; background:linear-gradient(180deg,#69442e,#8c603c);
+  box-shadow:inset 0 2px 4px #392417,inset 0 -1px 1px #ba8c59;
+  text-shadow:0 1px #3a2518;
+}
+.preset-button:focus-visible { outline:2px solid #ffe0a6; outline-offset:-3px; }
+@media (max-width:730px) {
+  .preset-strip { gap:1px; padding:1px; scrollbar-width:none; }
+  .preset-strip::-webkit-scrollbar { display:none; }
+  .preset-button { padding:1px; font-size:clamp(7px,1.5vw,10px); }
+}
+.dial-nav { position: absolute; inset: 0; pointer-events: none; }
+.dial-btn {
+  position: absolute; top: 69.6%; width: 10.6%; aspect-ratio: 1;
+  min-width: 44px; min-height: 44px; max-width: 104px;
+  display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 50%; color: #F0DFC2;
+  background: transparent; transform: translate(-50%, -50%);
+  pointer-events: auto; isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+/* V27: measured on radio.webp (1409 × 889): knob center 349.5/621,
+   outer rim 144 × 148 px; inner face ~94 px. No viewport-dependent minima. */
+.dial-left { left:24.7%; top:70.4%; width:10.22%; height:16.648%;
+  min-width:0; min-height:0; max-width:none; aspect-ratio:auto; }
+.dial-left::after { inset:0; }
+.dial-left .dial-glyph { width:66%; }
+.dial-right { left: 75.65%; }
+/* V15: a muted yellow level arc around the original photographed knob.
+   The marker still indicates the setting; input is a vertical drag. */
+.volume-dial { left:75.35%; top:70.05%; min-width:0; min-height:0;
+  cursor:ns-resize; touch-action:none; user-select:none; z-index:2; }
+.volume-dial::before { content:''; position:absolute; left:50%; top:50%;
+  width:max(108%,44px); height:max(108%,44px); transform:translate(-50%,-50%);
+  border-radius:50%; }
+.volume-dial::after { border:0; box-shadow:none; inset:3%; }
+.volume-ring { position:absolute; inset:-4%; width:108%; height:108%;
+  overflow:visible; pointer-events:none; }
+.volume-ring path { fill:none; stroke-width:1.55px; stroke-linecap:round;
+  vector-effect:non-scaling-stroke; }
+.volume-ring-track { stroke:#b6a170; opacity:.30; }
+.volume-ring-level { stroke:#e3c56b; opacity:.86; }
+.volume-dial.is-adjusting .volume-ring-level { opacity:1; }
+.dial-btn::after {
+  content: ''; position: absolute; inset: 3%; border-radius: 50%;
+  border: 2px solid transparent; pointer-events: none;
+  transition: border-color .18s, box-shadow .18s;
+}
+.dial-btn[aria-expanded="true"]::after {
+  /* border-color: #F7D28E; */
+  box-shadow: 0 0 0 0px #382219, 0 0 15px 3px #F1BD6C88, inset 0 0 8px #F1BD6C55;
+}
+.dial-glyph {
+  width: 80%; aspect-ratio: 1;
+  display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle at 35% 26%, #65442F, #241611 75%);
+  border: 1px solid rgba(245, 205, 145, .65);
+  box-shadow: 0 2px 9px rgba(0, 0, 0, .53), inset 0 1px 2px rgba(255, 226, 159, .14);
+  transition: background .18s, border-color .18s, transform .18s;
+}
+.dial-glyph .icon { width: 57%; height: 57%; stroke-width: 2; }
+.dial-btn:hover .dial-glyph, .dial-btn:focus-visible .dial-glyph {
+  background: radial-gradient(circle at 35% 26%, #805235, #34231C 77%);
+  border-color: #E5BE7E;
+}
+/* V6: the open panel's dial has a solid brass face and a lit ring. */
+.dial-btn[aria-expanded="true"] .dial-glyph {
+  color:#2B190E;
+  background:radial-gradient(circle at 35% 26%,#FFE2A3,#C18B43 78%);
+  border-color:#FFE5B5;
+  box-shadow:0 2px 9px #0008,inset 0 1px 3px #FFF0CE;
+}
+.dial-btn:active .dial-glyph { transform: scale(.95); }
+.dial-btn:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+.volume-dial:focus-visible { outline:2px solid #e6c694; outline-offset:3px; }
+@media (prefers-reduced-motion: reduce) {
+  .dial-btn::after, .dial-glyph { transition: none; }
+}

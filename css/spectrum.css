@@ -1,0 +1,58 @@
+/* V13: subtler, more built-in radio meters. Keep the same alignment, but
+   make the bars read like embedded scale windows instead of a bright equalizer. */
+.spectrum { position:absolute; inset:0; z-index:1; pointer-events:none; }
+.spectrum-track {
+  position:absolute; left:31.6%; width:36.7%; height:max(3px,1.05%);
+  transform:translateY(-50%); overflow:hidden; border-radius:999px;
+  background:transparent; box-shadow:none;
+}
+.spectrum-track::before {
+  content:''; position:absolute; inset:0; border-radius:inherit;
+  background:linear-gradient(180deg,rgba(56,42,27,.82),rgba(99,74,44,.65) 48%,rgba(36,28,20,.9));
+  box-shadow:inset 0 1px 0 rgba(243,219,168,.14), inset 0 -1px 1px rgba(0,0,0,.42);
+  opacity:.95;
+}
+.spectrum-low { top:64.90%; }
+.spectrum-mid { top:70.33%; }
+.spectrum-high { top:75.33%; }
+.spectrum-level {
+  position:absolute; left:1px; right:1px; top:16%; bottom:16%; display:block;
+  transform:scaleX(0); transform-origin:left center; border-radius:999px;
+  background:linear-gradient(180deg,#e7cf98 0%,#c89b58 52%,#855b2b 100%);
+  opacity:.88; box-shadow:inset 0 1px 0 rgba(255,241,196,.28), 0 0 1px rgba(200,155,88,.24);
+}
+/* V20: identical frequency levels, three geometries. In the third
+   mode the two half-bars grow from opposite outer edges inward. */
+.spectrum-level-mirror { display:none; }
+.spectrum[data-mode="inside-out"] .spectrum-level { transform-origin:center center; }
+.spectrum[data-mode="outside-in"] .spectrum-level:not(.spectrum-level-mirror) {
+  right:50%; transform-origin:left center; border-radius:999px 0 0 999px;
+}
+.spectrum[data-mode="outside-in"] .spectrum-level-mirror {
+  display:block; left:50%; transform-origin:right center; border-radius:0 999px 999px 0;
+}
+.spectrum.is-active .spectrum-track::before {
+  background:linear-gradient(180deg,rgba(48,37,25,.9),rgba(88,67,42,.7) 48%,rgba(31,25,18,.94));
+  box-shadow:inset 0 1px 0 rgba(247,223,173,.18), inset 0 -1px 1px rgba(0,0,0,.5);
+}
+.spectrum.is-active .spectrum-level {
+  opacity:.94; box-shadow:inset 0 1px 0 rgba(255,244,205,.34), 0 0 2px rgba(204,161,97,.22);
+}
+/* Keep the minimum-height preset buttons below all three meters, rather
+   than letting the bottom-anchored strip grow upwards over them on phones. */
+.preset-strip { top:78.4%; bottom:auto; }
+@media (max-width:420px) {
+  .spectrum-track { left:max(31.6%,calc(24.65% + 24px)); right:max(31.7%,calc(24.35% + 24px)); width:auto; }
+}
+/* V17: the transparent button stays available even when the EQ is off.
+   Keep its hit area inside the scale, away from the rotary controls and keys. */
+.spectrum-toggle {
+  position:absolute; z-index:1; left:31.6%; right:31.7%; top:61.5%; bottom:22.3%;
+  padding:0; border:0; border-radius:3px; background:transparent; color:inherit;
+  cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+.spectrum-toggle:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
+@media (max-width:420px) {
+  .spectrum-toggle { left:max(31.6%,calc(24.65% + 24px)); right:max(31.7%,calc(24.35% + 24px)); }
+}
+/* Reduced motion leaves the tracks visible; JS disables the live update. */

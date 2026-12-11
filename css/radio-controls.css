@@ -1,0 +1,32 @@
+/* V5: fixed five-key capacity, mechanical travel and the original magic-eye window. */
+.preset-button { transform:translateY(0); transition:transform 85ms ease-out,box-shadow 85ms ease-out; }
+.preset-button[aria-pressed="true"] { transform:translateY(2px); }
+.preset-button:active { transform:translateY(3px) scale(.98); }
+.preset-button.key-strike { animation:key-strike 150ms ease-out; }
+@keyframes key-strike { 0% { transform:translateY(3px) scale(.98); } 100% { transform:translateY(var(--key-rest,0)); } }
+.preset-button[aria-pressed="true"] { --key-rest:2px; }
+.magic-eye {
+  position:absolute; z-index:2; pointer-events:none;
+  left:81.05%; top:21.75%; width:1.75%; height:6.25%;
+}
+.magic-eye-light {
+  position:absolute; inset:0; border-radius:30%; opacity:0;
+  background:radial-gradient(ellipse at 50% 50%,#dcffbf 0%,#8fff77 20%,#31e969 43%,#0b803f 76%,#063e25 100%);
+  box-shadow:inset 0 0 3px #003d20,0 0 7px 2px #55e77a88,0 0 17px 3px #37ce5c44;
+  transition:opacity .13s ease-out;
+}
+.magic-eye-light.is-live { opacity:1; }
+.magic-eye-light.is-paused {
+  opacity:1;
+  background:radial-gradient(ellipse at 50% 50%,#fffac2 0%,#ffe879 20%,#efc52e 43%,#a47609 76%,#503900 100%);
+  box-shadow:inset 0 0 3px #503900,0 0 7px 2px #ffd45188,0 0 17px 3px #eab72b44;
+}
+/* V9: the original light stays in place; a transparent native button enlarges its touch target. */
+.magic-eye-toggle {
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:max(100%,44px); height:max(100%,44px); padding:0;
+  border:0; border-radius:8px; background:transparent;
+  pointer-events:auto; touch-action:manipulation;
+}
+.magic-eye-toggle:disabled { pointer-events:none; opacity:1; }
+.magic-eye-toggle:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
