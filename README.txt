@@ -405,3 +405,34 @@ V23 TAB-PANEL UND LAUTSTAERKE
 - Abschnittsueberschriften aus beiden Tab-Panels entfernt.
 - Lautstaerke-Fuellbogen als echte SVG-Bogengeometrie aus demselben Winkel wie der Drehmarker; keine skalierungsabhaengigen Strichlaengen.
 - App-Shell Cache v23; gespeicherte Einstellungen unveraendert.
+
+V24 – STREAM-RECOVERY UND DIAGNOSE (2026-12-11)
+- Wiedergabewunsch und tatsaechlicher Medienzustand sind getrennt. Unerwartete
+  Pause, Streamende, Medien-/HLS-Fehler und ausbleibender Medienfortschritt
+  loesen eine Wiederverbindung mit demselben Sender aus.
+- Der Watchdog prueft alle 3 Sekunden, ob die Medienzeit voranschreitet.
+  Nach mindestens 15 Sekunden ohne Fortschritt wird die Quelle abgebaut und
+  neu aufgebaut. Hintergrund-Timer koennen browserbedingt spaeter laufen.
+- Wartezeiten: 1, 3, 5, 10, danach jeweils 30 Sekunden. Nach 30 Sekunden
+  kontinuierlichem Medienfortschritt wird die Wartezeit wieder zurueckgesetzt.
+  Pause, Stop und Senderwechsel annullieren ausstehende Wiederverbindungen.
+- Bei gemeldetem Offline-Zustand wartet die App auf das Netzwerk. Bei Online,
+  Rueckkehr in den Vordergrund oder Wiederaufnahme wird der Zustand geprueft.
+- Bei Web-Audio-/CORS-Problemen oder zwei Abbruechen im Analysemodus innerhalb
+  von 15 Minuten wechselt der aktive Sender automatisch zur Direktwiedergabe.
+  Ein Senderwechsel ermoeglicht wieder die automatische Audiowahl.
+- Radio-Info (Signal-Anzeige) > STREAM-DIAGNOSE: manueller Neustart ohne
+  Senderwechsel, optional dauerhaft gespeicherter Kompatibilitaetsmodus
+  ohne EQ, lokales Protokoll mit Kopier- und Loeschfunktion. Das Protokoll
+  umfasst maximal 150 Eintraege mit UTC-Zeit und Sendernamen, ohne Stream-URLs.
+  Bei blockiertem lokalen Speicher bleibt das Protokoll nur in dieser Sitzung.
+- Lautstaerke, Favoriten, EQ-Praeferenz und bisherige Menue-/PWA-Identitaet
+  bleiben erhalten. Bei einem Reconnect bleibt die bisherige Hoerzeit erhalten.
+- Ist Autoplay vom Browser blockiert, wird ein erneuter manueller Play-Klick
+  verlangt. Wenn der Browser die App einfriert/beendet, kann die App nicht
+  selbststaendig im Hintergrund weiterarbeiten. Es wird kein Wake Lock benutzt.
+- App-Shell Cache und Ressourcenreferenzen auf v24 aktualisiert.
+- Pruefung: 18 automatisierte Chromium-Szenarien mit Original-HTML/CSS/JS,
+  simulierten Medienereignissen, HLS, AudioContext und Zeitsteuerung bestanden;
+  keine JavaScript-Seitenfehler. HTTP-Navigation in der Testumgebung blockiert;
+  deshalb kein echter Live-Stream-, Service-Worker- oder Geraete-Langzeittest.

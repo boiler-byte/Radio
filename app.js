@@ -136,6 +136,134 @@
     let spectrumBypassed=false, clickCounted=false;
     let spectrumResumeTimer=null, spectrumResumeEpoch=0, spectrumGraphFailed=false;
 
+    // Playback intent is independent of the media element's actual state.
+    const RETRY_DELAYS=[1000,3000,5000,10000,30000];
+    const STALL_MS=15000, STABLE_MS=30000;
+    let retryTimer=null, retryCount=0, recoveryPending=false;
+    let lastAnalysisFailureAt=null;
+    const ANALYSIS_FAILURE_WINDOW=15*60*1000;
+    let lastProgressAt=0, lastMediaTime=null, stableSince=null;
+    let compatibilityMode=readSettings().directPlayback===true;
+    const DIAG_KEY='weltwelleRadioStreamDiagnosticsV24', DIAG_LIMIT=150;
+    let diagnosticEntries=[];
+    try {
+      const stored=JSON.parse(window.localStorage.getItem(DIAG_KEY));
+      if (Array.isArray(stored)) diagnosticEntries=stored.filter(x=>typeof x==='string').slice(-DIAG_LIMIT);
+    } catch { /* Diagnostics must not block playback. */ }
+    function renderDiagnostics() {
+      $('stream-diagnostics-log').value=diagnosticEntries.join('\n');
+      $('stream-diagnostics-mode').textContent=compatibilityMode ? 'Direkt (manuell)' :
+        spectrumBypassed || spectrumGraphFailed ? 'Direkt (automatischer Fallback)' :
+        els.audio===analysisAudio ? 'Web Audio / EQ' : 'Automatisch (direkt)';
+      $('stream-restart').disabled=!currentStation;
+      $('stream-direct-mode').checked=compatibilityMode;
+    }
+    function diagnose(message) {
+      // No URLs, tokens, IP addresses or external uploads. Keep a bounded local log.
+      diagnosticEntries.push(new Date().toISOString().replace('T',' ').slice(0,19)+' UTC · '+message);
+      if (diagnosticEntries.length>DIAG_LIMIT) diagnosticEntries.splice(0,diagnosticEntries.length-DIAG_LIMIT);
+      try { window.localStorage.setItem(DIAG_KEY,JSON.stringify(diagnosticEntries)); } catch {}
+      if (els.radioInfo.hasAttribute('open')) renderDiagnostics();
+    }
+    function clearRetryTimer() {
+      if (retryTimer!==null) clearTimeout(retryTimer);
+      retryTimer=null;
+    }
+    function resetRecovery() {
+      clearRetryTimer(); retryCount=0; recoveryPending=false;
+      lastProgressAt=0; lastMediaTime=null; stableSince=null;
+    }
+    function armProgressWatch() {
+      lastProgressAt=Date.now(); lastMediaTime=null; stableSince=null;
+    }
+    function teardownStream() {
+      // Invalidate pending play promises, HLS callbacks and graph-resume checks
+      // before releasing the old transport. Do not clear the station or elapsed time.
+      ++streamGeneration; ++playAttempt;
+      streamReady=false; streamStarted=false;
+      pauseStopwatch(); clearActiveAudio();
+      els.audio=directAudio; applyMediaVolume(directAudio);
+      lastProgressAt=0; lastMediaTime=null; stableSince=null;
+    }
+    function scheduleReconnect(reason, immediate=false) {
+      if (!currentStation || !playbackRequested) return;
+      if (recoveryPending && !immediate) return;
+      clearRetryTimer();
+      const wasAnalysis=els.audio===analysisAudio;
+      recoveryPending=true;
+      diagnose(reason);
+      // If the same station repeatedly fails, remove the optional graph from
+      // the recovery path. CORS/graph errors also have an immediate fallback.
+      if (wasAnalysis && !spectrumBypassed && navigator.onLine!==false) {
+        const now=Date.now();
+        if (lastAnalysisFailureAt!==null && now-lastAnalysisFailureAt<=ANALYSIS_FAILURE_WINDOW) {
+          spectrumBypassed=true;
+          diagnose('Kompatibilitätsmodus automatisch aktiviert (wiederholte Abbrüche)');
+        }
+        lastAnalysisFailureAt=now;
+      }
+      teardownStream(); playerSetState('reconnecting');
+      if (navigator.onLine===false) {
+        diagnose('Offline – Wiederverbindung wartet auf Netzwerk');
+        return;
+      }
+      const generation=streamGeneration;
+      const delay=immediate ? 0 : RETRY_DELAYS[Math.min(retryCount,RETRY_DELAYS.length-1)];
+      retryTimer=setTimeout(()=>{
+        retryTimer=null;
+        if (generation!==streamGeneration || !playbackRequested || !currentStation) return;
+        if (navigator.onLine===false) return;
+        recoveryPending=false; ++retryCount;
+        diagnose('Reconnect #'+retryCount);
+        resumeAudio();
+      },delay);
+    }
+    function restartCurrentStream() {
+      if (!currentStation) return;
+      resetRecovery(); teardownStream();
+      diagnose('Manueller Neustart');
+      // Call play in the original click gesture, important for mobile autoplay.
+      resumeAudio();
+    }
+    function noteMediaProgress() {
+      if (!playbackRequested || !streamStarted || recoveryPending || els.audio.paused || els.audio.ended) return;
+      const now=Date.now(), time=els.audio.currentTime;
+      if (!Number.isFinite(time)) return;
+      if (lastMediaTime===null) { lastMediaTime=time; return; }
+      if (Math.abs(time-lastMediaTime)<.05) return;
+      lastMediaTime=time;
+      if (now-lastProgressAt>STALL_MS) stableSince=null;
+      lastProgressAt=now;
+      if (lastAudioState!=='playing' && els.audio.readyState>=2) markStreamPlaying();
+      if (stableSince===null) stableSince=now;
+      if (retryCount && now-stableSince>=STABLE_MS) {
+        retryCount=0; diagnose('Stream wieder stabil');
+      }
+    }
+    function markStreamPlaying() {
+      if (lastAudioState!=='playing') diagnose('Wiedergabe läuft ('+(els.audio===analysisAudio?'Web Audio':'direkt')+')');
+      if (playingSince===null) playingSince=Date.now();
+      document.title=`${currentStation.name} · Radio`;
+      playerSetState('playing');
+    }
+    function checkStreamHealth(reason) {
+      if (!currentStation || !playbackRequested) return;
+      if (navigator.onLine===false) { scheduleReconnect('Netzwerk offline'); return; }
+      if (recoveryPending) {
+        if (retryTimer===null) scheduleReconnect(reason+' – Netzwerk wieder verfügbar',true);
+        return;
+      }
+      if (els.audio===analysisAudio && spectrumContext && spectrumContext.state!=='running') {
+        resumeSpectrumContext();
+        // If resume fails or hangs, the existing graph timeout switches to direct audio.
+      }
+      noteMediaProgress();
+      if (els.audio.error || els.audio.ended) { scheduleReconnect(reason+' – Medienfehler/Streamende'); return; }
+      if (lastProgressAt && Date.now()-lastProgressAt>=STALL_MS) {
+        scheduleReconnect(reason+' – 15 s ohne Medienfortschritt');
+      }
+    }
+
     function setSpectrumLevels(levels) {
       levels.forEach((value,i)=>{
         const transform=`scaleX(${value.toFixed(3)})`;
@@ -154,7 +282,7 @@
         if (els.audio!==analysisAudio || spectrumGraphFailed) return 'unavailable';
         return 'waiting';
       }
-      return ['idle','paused','loading','error'].includes(lastAudioState) ? lastAudioState : 'idle';
+      return ['idle','paused','loading','reconnecting','error'].includes(lastAudioState) ? lastAudioState : 'idle';
     }
     function stopSpectrum() {
       if (spectrumFrame!==null) cancelAnimationFrame(spectrumFrame);
@@ -238,7 +366,7 @@
       catch { check(); }
     }
     function prepareSpectrum() {
-      if (spectrumBypassed || spectrumGraphFailed || !spectrumAllowed()) return;
+      if (compatibilityMode || spectrumBypassed || spectrumGraphFailed || !spectrumAllowed()) return;
       const AudioContext=window.AudioContext || window.webkitAudioContext;
       if (!AudioContext) return;
       try {
@@ -257,7 +385,7 @@
             // recover automatically when the device returns to the foreground.
             if (els.audio!==analysisAudio || !playbackRequested) return;
             if (spectrumContext.state==='closed') fallbackToDirectAudio();
-            else if (!document.hidden && spectrumContext.state!=='running') resumeSpectrumContext();
+            else if (spectrumContext.state!=='running') { diagnose('AudioContext: '+spectrumContext.state); resumeSpectrumContext(); }
           });
         }
         if (!spectrumSource || spectrumContext.state==='closed') return;
@@ -278,9 +406,11 @@
       stopSpectrum();
     }
     function fallbackToDirectAudio() {
-      if (els.audio!==analysisAudio || !currentStation || spectrumBypassed) return false;
+      if (els.audio!==analysisAudio || !currentStation || spectrumBypassed || !playbackRequested) return false;
       const requested=playbackRequested, station=currentStation, url=safeStreamUrl(station);
       spectrumBypassed=true;
+      diagnose('Kompatibilitätsmodus automatisch aktiviert (AudioContext/CORS/Medienfehler)');
+      clearRetryTimer(); recoveryPending=false;
       ++streamGeneration; ++playAttempt;
       playbackRequested=false; streamReady=false; streamStarted=false;
       // Switch the active reference before stopping the old element so queued
@@ -291,8 +421,10 @@
       pauseStopwatch(); stopSpectrum();
       playbackRequested=requested;
       playerSetState(requested?'loading':'paused');
-      if (requested && url) {
-        streamStarted=true;
+      if (requested && navigator.onLine===false) {
+        scheduleReconnect('Netzwerk offline beim Audio-Fallback');
+      } else if (requested && url) {
+        streamStarted=true; armProgressWatch();
         void initializeStream(station,url,streamGeneration);
       } else if (requested) {
         failPlayback('error','Für diesen Sender ist keine gültige Stream-URL hinterlegt.');
@@ -301,7 +433,8 @@
     }
     document.addEventListener('visibilitychange',()=>{
       syncSpectrum();
-      if (!document.hidden && els.audio===analysisAudio && playbackRequested) resumeSpectrumContext();
+      diagnose(document.hidden?'App im Hintergrund':'App wieder sichtbar');
+      if (!document.hidden) checkStreamHealth('Rückkehr zur App');
     });
     window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change',syncSpectrum);
 
@@ -355,13 +488,21 @@
     }
     // The info dialog is available in every API status, including offline.
     els.apiStatus.addEventListener('click',()=>{
-      if (!els.radioInfo.open) els.radioInfo.showModal();
+      if (!els.radioInfo.hasAttribute('open')) { renderDiagnostics(); openInfoDialog(); }
     });
-    els.radioInfoClose.addEventListener('click',()=>els.radioInfo.close());
+    function openInfoDialog() {
+      if (typeof els.radioInfo.showModal==='function') els.radioInfo.showModal();
+      else { els.radioInfo.setAttribute('open',''); els.radioInfo.classList.add('legacy-dialog'); }
+    }
+    function closeInfoDialog() {
+      if (typeof els.radioInfo.close==='function') els.radioInfo.close();
+      else { els.radioInfo.removeAttribute('open'); els.radioInfo.classList.remove('legacy-dialog'); els.apiStatus.focus(); }
+    }
+    els.radioInfoClose.addEventListener('click',closeInfoDialog);
     els.radioInfo.addEventListener('click',event=>{
       if (event.target!==els.radioInfo) return;
       const rect=els.radioInfo.getBoundingClientRect();
-      if (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) els.radioInfo.close();
+      if (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) closeInfoDialog();
     });
     els.radioInfo.addEventListener('close',()=>els.apiStatus.focus({preventScroll:true}));
 
@@ -1479,7 +1620,7 @@
     }
     function playerSetState(next) {
       lastAudioState=next;
-      const stateText={loading:'VERBINDEN ...',playing:'LIVE AUF SENDUNG',paused:'PAUSIERT',error:'STREAM NICHT VERFÜGBAR',idle:'BEREIT'};
+      const stateText={loading:'VERBINDEN ...',reconnecting:'VERBINDUNG WIRD ERNEUERT ...',playing:'LIVE AUF SENDUNG',paused:'PAUSIERT',error:'STREAM NICHT VERFÜGBAR',idle:'BEREIT'};
       els.playerStatus.textContent=stateText[next] || 'RADIO';
       els.led.classList.toggle('is-live',next==='playing');
       syncMagicEye();
@@ -1487,7 +1628,8 @@
       els.playerToggle.innerHTML=playbackRequested ? ICONS.pause : ICONS.play;
       els.playerToggle.setAttribute('aria-label', playbackRequested ? 'Wiedergabe pausieren' : 'Wiedergabe starten');
       syncPlaybackControls();
-      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = next==='playing' ? 'playing' : 'paused';
+      if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = next==='playing' ? 'playing' : 'paused'; } catch {} }
+      if (els.radioInfo.hasAttribute('open')) renderDiagnostics();
     }
     function pauseStopwatch() {
       if (playingSince!==null) elapsedMs += Date.now()-playingSince;
@@ -1527,35 +1669,38 @@
     }
     function pausePlayback() {
       if (!currentStation) return;
-      playbackRequested=false; ++playAttempt; clearSpectrumResumeTimer();
-      els.audio.pause(); pauseStopwatch(); playerSetState('paused');
+      playbackRequested=false; resetRecovery(); teardownStream();
+      diagnose('Wiedergabe manuell pausiert'); playerSetState('paused');
     }
     function failPlayback(state,message) {
-      playbackRequested=false; ++playAttempt; clearSpectrumResumeTimer();
-      els.audio.pause(); pauseStopwatch(); playerSetState(state);
+      playbackRequested=false; resetRecovery(); teardownStream();
+      diagnose(state==='paused'?'Browser verlangt erneuten Play-Klick':'Wiedergabe nicht möglich');
+      playerSetState(state);
       if (message) showToast(message,true);
     }
     function resumeAudio() {
       if (!currentStation) return;
-      if (lastAudioState==='error') selectStation(currentStation,true);
+      if (recoveryPending) return; // A retry is already scheduled; Pause cancels it.
       if (playbackRequested && lastAudioState==='playing' && !els.audio.paused) return;
+      const newRequest=!playbackRequested;
       playbackRequested=true;
+      if (newRequest) { retryCount=0; diagnose('Wiedergabe angefordert'); }
+      if (navigator.onLine===false) { scheduleReconnect('Wiedergabe angefordert – offline'); return; }
       playerSetState('loading');
       if (!streamReady) {
-        if (streamStarted) { resumeSpectrumContext(); return; } // HLS manifest may still be pending.
+        if (streamStarted) { resumeSpectrumContext(); return; }
         const station=currentStation, url=safeStreamUrl(station);
         if (!url) { failPlayback('error','Für diesen Sender ist keine gültige Stream-URL hinterlegt.'); return; }
-        streamStarted=true;
-        if (window.location.protocol==='https:' && url.startsWith('http:')) {
+        streamStarted=true; armProgressWatch();
+        if (newRequest && window.location.protocol==='https:' && url.startsWith('http:')) {
           showToast('Der Sender nutzt HTTP. Viele Browser blockieren diesen Stream auf HTTPS-Seiten.',true);
         }
-        // Defer all stream loading and click counting until playback is requested.
-        // Open the optional audio graph in the original play interaction.
         prepareSpectrum();
         if (!clickCounted) { clickCounted=true; countClick(station); }
         const generation=streamGeneration;
+        diagnose('Stream wird geöffnet ('+(els.audio===analysisAudio?'Web Audio':'direkt')+')');
         resumeSpectrumContext();
-        if (generation!==streamGeneration) return; // A synchronous graph failure already started direct playback.
+        if (generation!==streamGeneration) return;
         void initializeStream(station,url,generation);
         return;
       }
@@ -1563,13 +1708,16 @@
       resumeSpectrumContext();
       if (els.audio!==audioBeforeResume) return;
       const attempt=++playAttempt, generation=streamGeneration;
-      const task=els.audio.play();
-      if (task?.catch) task.catch(error=>{
+      const onFailure=error=>{
         if (!currentStation || !playbackRequested || attempt!==playAttempt || generation!==streamGeneration) return;
         const blocked=error?.name==='NotAllowedError';
+        diagnose('play() fehlgeschlagen: '+(error?.name || 'unbekannt'));
         if (!blocked && fallbackToDirectAudio()) return;
-        failPlayback(blocked ? 'paused' : 'error',blocked ? 'Zum Starten bitte erneut auf Play tippen.' : 'Stream konnte nicht gestartet werden. Sender oder Format möglicherweise nicht verfügbar.');
-      });
+        if (blocked) failPlayback('paused','Zum Starten bitte erneut auf Play tippen.');
+        else scheduleReconnect('Audiowiedergabe konnte nicht gestartet werden');
+      };
+      try { const task=els.audio.play(); if (task?.catch) task.catch(onFailure); }
+      catch (error) { onFailure(error); }
     }
     function togglePlayback() {
       if (!currentStation) return;
@@ -1590,13 +1738,15 @@
         const script=document.createElement('script');
         script.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js';
         script.async=true; script.crossOrigin='anonymous';
-        script.onload=()=>window.Hls ? resolve(window.Hls) : reject(new Error('HLS nicht verfügbar'));
-        script.onerror=()=>reject(new Error('HLS-Bibliothek konnte nicht geladen werden'));
+        const timeout=setTimeout(()=>{ script.remove(); reject(new Error('HLS-Ladezeit überschritten')); },12000);
+        script.onload=()=>{ clearTimeout(timeout); window.Hls ? resolve(window.Hls) : reject(new Error('HLS nicht verfügbar')); };
+        script.onerror=()=>{ clearTimeout(timeout); script.remove(); reject(new Error('HLS-Bibliothek konnte nicht geladen werden')); };
         document.head.appendChild(script);
       }).catch(error=>{ window._weltwelleHlsPromise=null; throw error; });
       return window._weltwelleHlsPromise;
     }
     async function initializeStream(station, streamUrl, generation) {
+      if (generation!==streamGeneration || !playbackRequested) return;
       const isHls=station.hls===1 || /\.m3u8(?:[?#]|$)/i.test(streamUrl);
       if (!isHls || els.audio.canPlayType('application/vnd.apple.mpegurl')) {
         els.audio.src=streamUrl;
@@ -1621,7 +1771,7 @@
           if (data.fatal && generation===streamGeneration) {
             if (fallbackToDirectAudio()) return;
             streamReady=false;
-            failPlayback('error','Dieser HLS-Sender konnte nicht geladen werden.');
+            scheduleReconnect('Fataler HLS-Fehler');
           }
         });
         hls.attachMedia(els.audio);
@@ -1629,18 +1779,19 @@
         if (generation!==streamGeneration) return;
         if (fallbackToDirectAudio()) return;
         streamReady=false;
-        failPlayback('error','HLS-Wiedergabe nicht verfügbar. Ein MP3- oder AAC-Sender funktioniert meist direkt.');
+        scheduleReconnect('HLS-Wiedergabe nicht verfügbar');
       }
     }
     function selectStation(station, force=false) {
       if (!force && currentStation?.stationuuid===station.stationuuid) return;
-      ++streamGeneration; ++playAttempt;
+      resetRecovery(); ++streamGeneration; ++playAttempt;
       playbackRequested=false; streamReady=false; streamStarted=false;
       pauseStopwatch();
       clearActiveAudio();
       els.audio=directAudio; applyMediaVolume(directAudio);
-      spectrumBypassed=false; clickCounted=false;
+      spectrumBypassed=false; lastAnalysisFailureAt=null; clickCounted=false;
       currentStation=station;
+      diagnose('Sender gewählt: '+String(station.name || 'Unbekannt').replace(/[\r\n]/g,' ').slice(0,100));
       syncPlayerFavorite();
       resetStopwatch();
       els.player.hidden=false;
@@ -1653,10 +1804,11 @@
       setMediaSession(station);
     }
     function closePlayer() {
-      ++streamGeneration; ++playAttempt; playbackRequested=false; streamReady=false; streamStarted=false;
+      resetRecovery(); ++streamGeneration; ++playAttempt; playbackRequested=false; streamReady=false; streamStarted=false;
+      diagnose('Player geschlossen');
       clearActiveAudio();
       els.audio=directAudio; applyMediaVolume(directAudio);
-      spectrumBypassed=false; clickCounted=false;
+      spectrumBypassed=false; lastAnalysisFailureAt=null; clickCounted=false;
       pauseStopwatch(); resetStopwatch();
       currentStation=null;
       syncPlayerFavorite();
@@ -1677,36 +1829,77 @@
     els.playerFavorite.addEventListener('click',()=>{ if (currentStation) void toggleFavorite(currentStation); });
     syncPlayerFavorite();
     for (const media of [directAudio,analysisAudio]) {
+      const active=()=>media===els.audio && currentStation && playbackRequested && streamStarted && !recoveryPending;
       media.addEventListener('playing',()=>{
-        if (media!==els.audio) return;
-        if (!currentStation || !playbackRequested || els.audio.paused) return;
-        if (playingSince===null) playingSince=Date.now();
-        document.title=`${currentStation.name} · Radio`;
-        playerSetState('playing');
+        if (!active() || media.paused || media.ended) return;
+        // A playing event alone is not proof of progress (e.g. repeated buffer cycles).
+        if (lastMediaTime===null) lastMediaTime=media.currentTime;
+        else noteMediaProgress();
+        markStreamPlaying();
       });
+      media.addEventListener('timeupdate',()=>{ if (active()) noteMediaProgress(); });
       media.addEventListener('pause',()=>{
-        if (media!==els.audio) return;
-        if (!els.audio.paused || !currentStation) return;
-        // A queued pause from switching sources must not undo the new play request.
-        if (playbackRequested && lastAudioState==='loading') return;
-        pauseStopwatch();
-        if (lastAudioState!=='error') { playbackRequested=false; ++playAttempt; clearSpectrumResumeTimer(); playerSetState('paused'); }
+        if (!active() || !media.paused) return;
+        // Ignore queued pause from load() during startup; watchdog covers a stalled startup.
+        if (lastAudioState==='loading') return;
+        scheduleReconnect('Unerwartete Pause');
       });
       media.addEventListener('waiting',()=>{
-        if (media!==els.audio) return;
-        if (!currentStation || !playbackRequested || els.audio.paused) return;
+        if (!active() || media.paused) return;
+        if (lastAudioState==='playing') { diagnose('Stream wartet auf Daten'); stableSince=null; }
         pauseStopwatch(); playerSetState('loading');
       });
+      media.addEventListener('stalled',()=>{ if (active()) diagnose('Browser meldet Datenstau'); });
       media.addEventListener('error',()=>{
-        if (media!==els.audio) return;
-        if (!currentStation || !els.audio.error) return;
+        if (!active() || !media.error) return;
+        diagnose('Medienfehler '+media.error.code);
         if (fallbackToDirectAudio()) return;
-        failPlayback('error','Der Stream kann nicht abgespielt werden. Bitte einen anderen Sender probieren.');
+        scheduleReconnect('Medienfehler – Stream neu verbinden');
       });
-      media.addEventListener('ended',()=>{if(media===els.audio && currentStation) { playbackRequested=false; ++playAttempt; clearSpectrumResumeTimer(); pauseStopwatch(); playerSetState('paused'); }});
+      media.addEventListener('ended',()=>{ if (active() && media.ended) scheduleReconnect('Stream beendet'); });
     }
+    setInterval(()=>checkStreamHealth('Watchdog'),3000);
+    window.addEventListener('offline',()=>{ diagnose('Netzwerk offline'); if (playbackRequested) scheduleReconnect('Netzwerk unterbrochen'); });
+    window.addEventListener('online',()=>{
+      diagnose('Netzwerk online');
+      if (playbackRequested && recoveryPending) scheduleReconnect('Netzwerk wieder verfügbar',true);
+      else checkStreamHealth('Netzwerk wieder verfügbar');
+    });
+    window.addEventListener('pageshow',event=>{ if (event.persisted) { diagnose('Seite aus Standby wiederhergestellt'); checkStreamHealth('Pageshow'); } });
+    window.addEventListener('focus',()=>checkStreamHealth('Fenster wieder aktiv'));
+    document.addEventListener('freeze',()=>diagnose('Browser friert Seite ein'));
+    document.addEventListener('resume',()=>{ diagnose('Browser setzt Seite fort'); checkStreamHealth('Standby-Rückkehr'); });
+    $('stream-restart').addEventListener('click',restartCurrentStream);
+    $('stream-direct-mode').addEventListener('change',()=>{
+      compatibilityMode=$('stream-direct-mode').checked;
+      saveSettings({directPlayback:compatibilityMode});
+      diagnose(compatibilityMode?'Kompatibilitätsmodus manuell eingeschaltet':'Automatische Audiowahl eingestellt');
+      if (currentStation) {
+        spectrumBypassed=false; lastAnalysisFailureAt=null;
+        if (playbackRequested) restartCurrentStream();
+      }
+      renderDiagnostics();
+    });
+    $('stream-diagnostics-clear').addEventListener('click',()=>{
+      diagnosticEntries=[];
+      try { window.localStorage.removeItem(DIAG_KEY); } catch {}
+      renderDiagnostics();
+    });
+    $('stream-diagnostics-copy').addEventListener('click',async()=>{
+      const field=$('stream-diagnostics-log');
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+        await navigator.clipboard.writeText(field.value);
+        showToast('Diagnoseprotokoll kopiert.');
+      } catch {
+        field.focus(); field.select();
+        try { if (document.execCommand('copy')) { showToast('Diagnoseprotokoll kopiert.'); return; } } catch {}
+        showToast('Protokoll markiert. Bitte manuell kopieren.');
+      }
+    });
+    diagnose('Radio v24 gestartet ('+(navigator.onLine===false?'offline':'online')+')');
     document.addEventListener('keydown',event=>{
-      if (event.defaultPrevented || event.code!=='Space' || !currentStation || event.repeat || drag || els.radioInfo.open || els.labelDialog.open) return;
+      if (event.defaultPrevented || event.code!=='Space' || !currentStation || event.repeat || drag || els.radioInfo.hasAttribute('open') || els.labelDialog.open) return;
       if (document.activeElement===els.volumeDial || ['INPUT','SELECT','TEXTAREA','BUTTON'].includes(document.activeElement?.tagName)) return;
       event.preventDefault(); togglePlayback();
     });

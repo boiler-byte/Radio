@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <meta name="description" content="Radio. Mehr nicht. Retro-Webradio mit Radio Browser, lokalen Favoriten und Live-Player.">
   <title>Radio — Mehr nicht.</title>
-  <link rel="stylesheet" href="./style.css?v=23">
+  <link rel="stylesheet" href="./style.css?v=24">
 </head>
 <body>
   <div class="shell">
@@ -118,6 +118,19 @@
     <div class="radio-info-body">
       <p>VERZEICHNIS: <a href="https://www.radio-browser.info/" target="_blank" rel="noopener noreferrer">RADIO-BROWSER.INFO</a></p>
       <p>DATEN DER SENDER EIGENVERANTWORTLICH</p>
+      <details class="stream-diagnostics">
+        <summary>STREAM-DIAGNOSE · V24</summary>
+        <p>Audio-Modus: <span id="stream-diagnostics-mode">Automatisch</span></p>
+        <label class="stream-direct-label"><input id="stream-direct-mode" type="checkbox"> Kompatibilitätsmodus (ohne EQ)</label>
+        <p>Direkte Audiowiedergabe ohne Frequenzvisualisierung. Beim Wechsel wird ein laufender Stream neu verbunden.</p>
+        <button id="stream-restart" class="install-button" type="button" disabled>Stream neu starten</button>
+        <label for="stream-diagnostics-log">Lokales Protokoll (UTC, max. 150 Einträge)</label>
+        <textarea id="stream-diagnostics-log" rows="7" readonly spellcheck="false"></textarea>
+        <div class="stream-diagnostics-actions">
+          <button id="stream-diagnostics-copy" class="install-button" type="button">Kopieren</button>
+          <button id="stream-diagnostics-clear" class="install-button" type="button">Leeren</button>
+        </div>
+      </details>
       <button id="install-app" class="install-button" type="button" hidden>App installieren</button>
     </div>
   </dialog>
@@ -138,6 +151,6 @@
   <audio id="stream-audio-analysis" preload="none" playsinline crossorigin="anonymous"></audio>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=23"></script>
+  <script src="./app.js?v=24"></script>
 </body>
 </html>
