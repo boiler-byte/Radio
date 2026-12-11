@@ -394,3 +394,14 @@ V21 EQ-STANDARD INNEN NACH AUSSEN
 - Gespeicherte Modi und eine alte EQ-aus-Einstellung bleiben erhalten.
 - Reihenfolge, Audioanalyse und Wiedergabe bleiben unveraendert.
 - App-Shell Cache v21; IndexedDB-Version weiterhin 2.
+
+V22 MENUE-TABS UND LAUTSTAERKE
+- Favoriten und Entdecken als Tabs; linker Drehknopf blendet das Menue ein/aus.
+- Leere Sendertastenleiste oeffnet Entdecken.
+- Lautstaerkemarker und Pegelbogen teilen ein SVG-Koordinatensystem.
+- App-Shell Cache v22; IndexedDB unveraendert.
+
+V23 TAB-PANEL UND LAUTSTAERKE
+- Abschnittsueberschriften aus beiden Tab-Panels entfernt.
+- Lautstaerke-Fuellbogen als echte SVG-Bogengeometrie aus demselben Winkel wie der Drehmarker; keine skalierungsabhaengigen Strichlaengen.
+- App-Shell Cache v23; gespeicherte Einstellungen unveraendert.

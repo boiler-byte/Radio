@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "version": 21,
+  "version": 23,
   "created": null,
-  "updated": "2026-12-08",
+  "updated": "2026-12-11",
   "tags": [
     "webradio",
     "internetradio",
@@ -30,5 +30,5 @@
     "icons/icon-maskable-512.png",
     "icons/apple-touch-icon.png"
   ],
-  "version_name": "v21 EQ-Standard Innen nach aussen"
+  "version_name": "v23 Tab-Panel und Lautstaerke-Kreisbogen"
 }

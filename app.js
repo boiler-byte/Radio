@@ -76,7 +76,8 @@
     let db = null;
     let databaseReady = Promise.resolve();
     let activeTab = 'favorites';
-    const menuModes=['favorites','discover',null];
+    const menuModes=['favorites','discover'];
+    let menuOpen=true;
     const menuLabels={favorites:'Favoriten',discover:'Entdecken',blank:'Leere Seite'};
     const menuIcons={
       favorites:'<svg class="icon" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>',
@@ -897,6 +898,17 @@
     function renderFavoritePresets(items) {
       const strip=els.favoritePresets;
       items=items.slice(0,5);
+      strip.querySelector('.preset-empty')?.remove();
+      if (!items.length) {
+        strip.replaceChildren();
+        const empty=document.createElement('button');
+        empty.type='button'; empty.className='preset-empty';
+        empty.textContent='Keine Favoriten';
+        empty.setAttribute('aria-label','Keine Favoriten – Sender entdecken');
+        empty.addEventListener('click',()=>{ setTab('discover'); });
+        strip.appendChild(empty);
+        return;
+      }
       const existing=new Map([...strip.children].map(button=>[button.dataset.stationId,button]));
       const ids=new Set(items.map(station=>station.stationuuid));
       for (const [id,button] of existing) {
@@ -1178,7 +1190,7 @@
     }
     async function searchStations(reset=true,forceRefresh=false) {
       updateFilterSummary();
-      if (activeTab!=='discover') {
+      if (!menuOpen || activeTab!=='discover') {
         if (reset) discoverySearchPending=true;
         return;
       }
@@ -1277,41 +1289,51 @@
     }
     function restoreTab() {
       const tab=readSettings().activeTab;
-      return tab==='favorites' || tab==='discover' || tab===null ? tab : 'favorites';
+      return menuModes.includes(tab) ? tab : 'favorites';
     }
     function saveSettings(patch) {
       try {
         window.localStorage.setItem(SETTINGS_KEY,JSON.stringify({...readSettings(),...patch}));
       } catch { /* The current session remains usable when storage is blocked. */ }
     }
-    function nextMenuMode(direction=1) {
-      return menuModes[(menuModes.indexOf(activeTab)+direction+menuModes.length)%menuModes.length];
-    }
-    // One rotary menu button cycles favorites -> discover -> blank.
-    function setTab(tab) {
+    const menuTabs=$('menu-tabs');
+    const tabButtons=menuModes.map(tab=>$(`menu-tab-${tab}`));
+    function setTab(tab,open=true) {
       if (!menuModes.includes(tab)) tab='favorites';
-      if (tab!=='favorites') finishDrag(false);
+      if (!open || tab!=='favorites') finishDrag(false);
       activeTab=tab;
-      const fav=tab==='favorites', discover=tab==='discover';
-      const mode=tab || 'blank', next=nextMenuMode() || 'blank';
+      menuOpen=open;
+      const mode=open ? tab : 'blank';
       els.tabFavorites.dataset.mode=mode;
-      els.tabFavorites.setAttribute('aria-expanded',String(fav || discover));
-      els.tabFavorites.setAttribute('aria-label',`Menü: ${menuLabels[mode]}. Weiter zu ${menuLabels[next]}`);
-      els.tabFavorites.title=`${menuLabels[mode]} → ${menuLabels[next]}`;
+      els.tabFavorites.setAttribute('aria-expanded',String(open));
+      els.tabFavorites.setAttribute('aria-label',`Menü ${open?'ausblenden':'einblenden'}: ${menuLabels[tab]}`);
+      els.tabFavorites.title=`Menü ${open?'ausblenden':'einblenden'}`;
       els.menuGlyph.innerHTML=menuIcons[mode];
-      els.panelFavorites.hidden=!fav;
-      els.panelDiscover.hidden=!discover;
-      if (!discover) setFiltersExpanded(false);
-      saveSettings({activeTab:tab});
-      if (discover && (discoverySearchPending || (!discoveryLoaded && !isLoading))) void searchStations(true);
+      menuTabs.hidden=!open;
+      tabButtons.forEach((button,index)=>{
+        const selected=menuModes[index]===tab;
+        button.setAttribute('aria-selected',String(selected));
+        button.tabIndex=selected?0:-1;
+      });
+      els.panelFavorites.hidden=!open || tab!=='favorites';
+      els.panelDiscover.hidden=!open || tab!=='discover';
+      if (tab!=='discover') setFiltersExpanded(false);
+      saveSettings({activeTab:tab,menuOpen:open});
+      if (open && tab==='discover' && (discoverySearchPending || (!discoveryLoaded && !isLoading))) void searchStations(true);
     }
-    els.tabFavorites.addEventListener('click',()=>setTab(nextMenuMode()));
-    els.tabFavorites.addEventListener('keydown',event=>{
-      if (event.key==='ArrowLeft' || event.key==='ArrowRight') {
-        event.preventDefault(); setTab(nextMenuMode(event.key==='ArrowRight'?1:-1));
-      }
+    els.tabFavorites.addEventListener('click',()=>setTab(activeTab,!menuOpen));
+    tabButtons.forEach((button,index)=>{
+      button.addEventListener('click',()=>setTab(menuModes[index]));
+      button.addEventListener('keydown',event=>{
+        let next;
+        if (event.key==='ArrowLeft' || event.key==='ArrowRight') next=1-index;
+        else if (event.key==='Home') next=0;
+        else if (event.key==='End') next=1;
+        else return;
+        event.preventDefault(); setTab(menuModes[next]); tabButtons[next].focus();
+      });
     });
-    $('empty-discover').addEventListener('click',()=>{ setTab('discover'); els.tabFavorites.focus(); });
+    $('empty-discover').addEventListener('click',()=>{ setTab('discover'); tabButtons[1].focus(); });
 
     // Keep both playback paths, the physical knob, and the player slider in sync.
     function applyMediaVolume(media) {
@@ -1328,8 +1350,16 @@
       const percent=Math.round(volumeValue*100);
       applyMediaVolume(directAudio); applyMediaVolume(analysisAudio);
       els.volume.value=String(volumeValue);
-      els.volumeRotor.style.transform=`rotate(${percent*2.7-135}deg)`;
-      els.volumeRing.setAttribute('stroke-dasharray',`${percent} 100`);
+      // One angle drives both the marker and the actual arc endpoint.
+      // Avoid SVG dash lengths with non-scaling strokes on resized SVGs.
+      const sweep=percent*2.7, angle=sweep-135;
+      const point=degrees=>{
+        const rad=degrees*Math.PI/180;
+        return `${(50+47.5*Math.sin(rad)).toFixed(6)} ${(50-47.5*Math.cos(rad)).toFixed(6)}`;
+      };
+      const start=point(-135);
+      els.volumeRotor.setAttribute('transform',`rotate(${angle} 50 50)`);
+      els.volumeRing.setAttribute('d',percent===0 ? `M${start}` : `M${start} A47.5 47.5 0 ${sweep>180?1:0} 1 ${point(angle)}`);
       els.volumeRing.style.visibility=percent===0 ? 'hidden' : 'visible';
       els.volumeDial.setAttribute('aria-valuenow',String(percent));
       els.volumeDial.setAttribute('aria-valuetext',`${percent} Prozent`);
@@ -1705,5 +1735,5 @@
       for (const url of favoriteArtUrls.values()) URL.revokeObjectURL(url);
     });
     databaseReady=initialize();
-    setTab(restoreTab());
+    setTab(restoreTab(),readSettings().menuOpen ?? (readSettings().activeTab!==null));
   })();
